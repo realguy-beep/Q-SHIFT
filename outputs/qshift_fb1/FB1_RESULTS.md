@@ -35,7 +35,7 @@ Errors by panel:
 
 ## What the identification did
 - **Naming was nearly always right.** 123 of 128 in-bank identifications were right, as were 37 of 37 on U_IN and 22 of 22 on U_NEAR.
-- **R1 rejected almost everything outside the class list.** On U_OUT4 and U_OUT5, 59 of 62 identifications were rejected. The 3 accepted were on rows that were still OFF, and named OFF. Every rejection fell back to W0F, so ID equalled W0F there.
+- **R1 rejected almost everything outside the class list.** On U_OUT4 and U_OUT5, 59 of 62 identifications were rejected. The 3 accepted were on rows still in the pre-change bank state A, and named A. Every rejection fell back to W0F, so ID equalled W0F there.
 - **Wrong acceptances:** all five were in-bank, on OFF rows, and named a single-qubit class: class 8 three times (BA_e1, BA_e2, BB_e0), and class 421 at L1 and L2 in RX_e0.
 
 ## Where the in-bank harm came from (post hoc; `results/POSTHOC_FB1.json`)
