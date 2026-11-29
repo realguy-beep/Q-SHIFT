@@ -35,5 +35,5 @@
 4. HELD stays closed and CONF1 stays on hold until the ruling and its follow-up are done.
 
 ## Decision
-- Owner: A / B / C, with date: _____
+- Owner: **A**, on 2026-11-29 ("go with A"). The incident questions in INCIDENT_RECORD.md §3 are not yet answered; A does not depend on them.
 - Codex concurrence: _____
