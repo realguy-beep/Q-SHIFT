@@ -8,6 +8,8 @@ For every committed episode it checks that
   - every archived partition, unpacked to the shape the ledger recorded, has the ledger's SHA-256 digest, so the rows
     are the rows the sampler returned;
   - every arm has one prediction per evaluation row, on the same rows;
+  - the record's ordered detector counts of every detector-only and calibration partition are the column sums of the
+    archived rows (part 5);
 and it recounts each arm's errors (prediction != label) and compares them with the record.
 Exit status 0 only if everything matches. The output lists per-episode, per-arm error totals."""
 from __future__ import annotations
@@ -74,6 +76,8 @@ def score_episode(rec, raw, ledger):
     m = _members(raw)
     _need(set(m) == want, f"archive members differ: missing {sorted(want - set(m))[:3]}, extra {sorted(set(m) - want)[:3]}")
     totals = {a: 0 for a in arms}
+    counted = {k for k, r in roles.items() if r in ("detector_only", "calibration")}
+    _need(isinstance(ev.get("counts"), dict) and set(ev["counts"]) == counted, "counts: partitions differ")
     for k, role in sorted(roles.items()):
         done = json.loads((Path(ledger) / "seeds" / f"{seeds[k]}.done").read_bytes())
         _need(done["key"] == k and done["arrays"] == draws[k], f"{k}: record's draws differ from the ledger")
@@ -86,6 +90,11 @@ def score_episode(rec, raw, ledger):
             a = _unpack(m[f"{p}/{k}"], info["shape"])
             _need(_digest(a) == info["sha256"], f"{k}: {p} rows differ from what the sampler returned")
             got.append(a)
+        if role != "evaluation":
+            k_rec = ev["counts"][k]
+            col = got[0].sum(axis=0, dtype=np.int64)
+            _need(k_rec == {"k": [int(c) for c in col], "n": int(got[0].shape[0])},
+                  f"{k}: recorded detector counts differ from the archived rows")
         if role == "evaluation":
             lab = got[1]
             for a in arms:

@@ -1,7 +1,8 @@
 """A sampler-free fake study for the launcher tests: numpy draws stand in for Stim. Test use only.
 
 Every Stim sampler is blocked when this module is imported. Each block draws a detector-only, a calibration and an
-evaluation partition through the ledger and the role-labelled row archive; two toy arms predict."""
+evaluation partition through the ledger and the role-labelled row archive; two toy arms predict. A toy controller
+records one traced decision per block, and `replay` re-runs it on the archive."""
 from __future__ import annotations
 
 import numpy as np
@@ -12,6 +13,8 @@ BROKEN = "bank:BROKEN"
 PARTS = (("det", 64, "detector_only"), ("lab", 16, "calibration"), ("eval", 32, "evaluation"))
 D = 8
 ARMS = ("A", "Z")
+TAU = 4.0
+DECISIONS = {"control": {"g": [0, 1000000], "p_hat": [0.0, 1.0], "agree": [0.0, 1.0]}}
 
 
 def _block_stim():
@@ -70,10 +73,31 @@ def _lab(seed, rows):
     return det, det[:, 0] ^ (rng.random(rows) < 0.05)
 
 
+def _step(k, n, prev, cal_det, cal_lab):
+    """The toy controller for one block: a change statistic on ordered counts, a rate estimate, a calibration score
+    and a key. Detector-only counts and calibration rows only."""
+    g = 0.0 if prev is None else float((((k / n) - (prev[0] / prev[1])) ** 2).sum() * n)
+    agree = float((cal_det[:, 0] == cal_lab).mean())
+    return {"g": g, "change": bool(g > TAU), "p_hat": float(k.sum() / (n * D)), "agree": agree,
+            "key": "A" if agree > 0.5 else "Z"}
+
+
+def replay(ctx, name, inp):
+    import replay as RP
+    tr, prev = RP.Trace(), None
+    for t in range(BLOCKS):
+        k, n = inp.counts(f"b{t:02d}:det")
+        tr.add(t, "control", **_step(k, n, prev, inp.detectors(f"b{t:02d}:lab"), inp.labels(f"b{t:02d}:lab")))
+        prev = (k, n)
+    return tr.items
+
+
 def job(ep, name, fault=None):
     import study_p1 as S
     s, e, _ = _seeds(ep.context, name)
+    import replay as RP
     rows = S.draws(ep, plan(ep.context, name))
+    tr, prev = RP.Trace(), None
     ep.sampling_intent()
     for t in range(BLOCKS):
         k = f"b{t:02d}"
@@ -89,8 +113,20 @@ def job(ep, name, fault=None):
             bytearray(16 << 30)
         if fault == "double" and t == 1:
             rows.detectors(f"{k}:det", _det)
-        rows.labelled(f"{k}:lab", _lab)
+        cal_det, cal_lab = rows.labelled(f"{k}:lab", _lab)
         x = rows.evaluation(f"{k}:eval", _lab)
+        cnt = rows.counts(f"{k}:det")
+        out = _step(*cnt, prev, cal_det, cal_lab)
+        prev = cnt
+        if fault == "peek" and t == 1:          # the decision also uses the evaluation labels
+            out["g"] += float(rows._lab[f"{k}:eval"].sum())
+        if fault == "oob" and t == 1:           # an estimate outside its declared range
+            out["p_hat"] = 1.5
+        if fault == "nan" and t == 1:
+            out["g"] = float("nan")
+        if fault == "undeclared" and t == 1:
+            tr.add(t, "secret", x=1)
+        tr.add(t, "control", **out)
         for arm in ARMS:
             if fault == "skip_arm" and arm == "Z" and t == 2:
                 continue
@@ -100,7 +136,12 @@ def job(ep, name, fault=None):
     raw, meta = rows.finish(ARMS)
     if fault == "tamper":
         meta["errors"]["b00:eval"]["A"] += 1
-    ep.commit({"schedule": s, "episode": e, "seeds": used, "draws": rows.draws.done, "evidence": meta}, raw)
+    if fault == "retrace":                      # a recorded decision that the controller did not make
+        tr.items[1]["output"]["change"] = not tr.items[1]["output"]["change"]
+    if fault == "recount":
+        meta["counts"]["b00:det"]["k"][0] += 1
+    ep.commit({"schedule": s, "episode": e, "seeds": used, "draws": rows.draws.done, "evidence": meta,
+               "trace": tr.items}, raw)
 
 
 def job_double(ep, name):
@@ -129,6 +170,30 @@ def job_slow(ep, name):
 
 def job_hog(ep, name):
     job(ep, name, "hog")
+
+
+def job_peek(ep, name):
+    job(ep, name, "peek")
+
+
+def job_oob(ep, name):
+    job(ep, name, "oob")
+
+
+def job_nan(ep, name):
+    job(ep, name, "nan")
+
+
+def job_undeclared(ep, name):
+    job(ep, name, "undeclared")
+
+
+def job_retrace(ep, name):
+    job(ep, name, "retrace")
+
+
+def job_recount(ep, name):
+    job(ep, name, "recount")
 
 
 def job_sneaky(ep, name):

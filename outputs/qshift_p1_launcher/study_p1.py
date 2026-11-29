@@ -15,12 +15,14 @@ What changes from study11p0
     which is what the lifecycle does with any failed job.
 
 Freeze: {"schema", "code_head", "runtime", "files", "training", "seeds", "reserved_seeds", "episodes", "workers",
-         "entry", "import_roots", "dists", "fixed_keys", "learned_key_rule", "limits"}
-  entry: {"job", "preflight", "seed_keys", "episodes", "plan", "admit"}: each "module:function"
+         "entry", "import_roots", "dists", "fixed_keys", "learned_key_rule", "limits", "replay"}
+  entry: {"job", "preflight", "seed_keys", "episodes", "plan", "admit", "replay"}: each "module:function"
 Ledger (ledger.py): one attempt per seed inventory, claimed outside the run folder before reservation; every sampler
 call journalled before it is made; admission checks the ledger against the study's frozen draw plan.
 Guard (guarded.py, part 4): `run_guarded` is the only start; `launch` refuses unless it is the guard's child, in the
 guard's job, under the freeze's limits; `admit` requires the guard's clean record.
+Replay (replay.py, part 5): every record carries a decision trace; admission checks it against the frozen bounds and
+requires the study's frozen replay, on the archived role-allowed rows, to reproduce it exactly.
 Trust root and limits as study11p0: the freeze commit the owner approved; hashes, not signatures."""
 from __future__ import annotations
 
@@ -33,14 +35,15 @@ from pathlib import Path
 import envcheck as E  # noqa: I001
 import guarded as GD
 import ledger as L
+import replay as RP
 import lifecycle11p0 as LC
 import runkit as RK
 from strict import check_inventory, jbytes, loads, need, sha
 
 SCHEMA = "qshift-p1-freeze-1"
 FIELDS = {"schema", "code_head", "runtime", "files", "training", "seeds", "reserved_seeds", "episodes", "workers",
-          "entry", "import_roots", "dists", "fixed_keys", "learned_key_rule", "limits"}
-ENTRY = {"job", "preflight", "seed_keys", "episodes", "plan", "admit"}
+          "entry", "import_roots", "dists", "fixed_keys", "learned_key_rule", "limits", "replay"}
+ENTRY = {"job", "preflight", "seed_keys", "episodes", "plan", "admit", "replay"}
 LEARNED_KEY_RULES = {"stop_run"}
 SEED_FIELDS = ("seeds", "rehearsal_seeds", "diag_seeds", "train_seeds", "screen_seeds")
 norm = E.norm
@@ -128,6 +131,7 @@ class Study:
              len(set(fz["fixed_keys"])) == len(fz["fixed_keys"]), "fixed keys")
         need(fz["learned_key_rule"] in LEARNED_KEY_RULES, "learned-key rule")
         GD.check_limits(fz["limits"])
+        RP.check_decisions(fz["replay"])
         files, data = fz["files"], {}
         need(isinstance(files, dict) and files and {fz["training"], fz["seeds"], *fz["reserved_seeds"]} <= set(files),
              "inputs are not in the freeze")
@@ -262,6 +266,7 @@ def check_study(b, admit_fn, body, episodes, used, ledger_d):
     full = {nm: plan_fn(b.context, nm) for nm in b.jobs}
     plans = {nm: {k: (v[0], v[1]) for k, v in p.items()} for nm, p in full.items()}
     calls = L.check(ledger_d, body["run_id"], plans)
+    replay_fn, decisions = resolve(b.context, "replay"), b.freeze["replay"]["decisions"]
     for nm in b.jobs:
         rec = loads(episodes[nm][0])
         need(rec.get("seeds") == {k: s for k, (s, _) in sorted(plans[nm].items())}, f"{nm}: record seeds differ from the plan")
@@ -274,6 +279,10 @@ def check_study(b, admit_fn, body, episodes, used, ledger_d):
             SC.score_episode(rec, episodes[nm][1], ledger_d)
         except (SC.Mismatch, KeyError, ValueError) as ex:
             need(False, f"{nm}: independent scorer: {ex}")
+        try:
+            RP.replay_episode(replay_fn, b.context, nm, rec, episodes[nm][1], decisions)
+        except (SC.Mismatch, KeyError, ValueError, TypeError) as ex:
+            need(False, f"{nm}: replay: {ex}")
     return admit_fn(b, episodes)
 
 
@@ -286,7 +295,7 @@ def draws(ep, plan):
 
 
 def make_freeze(repo, code_head, files, *, training, seeds, reserved_seeds, episodes, workers, entry, import_roots,
-                fixed_keys, limits, learned_key_rule="stop_run", imports=()):
+                fixed_keys, limits, replay, learned_key_rule="stop_run", imports=()):
     """Freeze bytes for `code_head`. `imports`: module names to load first, so their distributions are recorded."""
     repo = Path(repo).resolve()
     for m in imports:
@@ -296,4 +305,5 @@ def make_freeze(repo, code_head, files, *, training, seeds, reserved_seeds, epis
                    "files": {r: norm(r, blobs[r]) for r in sorted(files)}, "training": training, "seeds": seeds,
                    "reserved_seeds": sorted(reserved_seeds), "episodes": episodes, "workers": workers, "entry": entry,
                    "import_roots": import_roots, "dists": E.loaded_dists(repo), "fixed_keys": fixed_keys,
-                   "learned_key_rule": learned_key_rule, "limits": limits})
+                   "learned_key_rule": learned_key_rule, "limits": limits,
+                   "replay": replay})

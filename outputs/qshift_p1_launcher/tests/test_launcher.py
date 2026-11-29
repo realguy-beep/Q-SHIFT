@@ -28,7 +28,7 @@ COPY = {"outputs/qshift_v11_p0_hotfix/lifecycle11p0.py": OUT / "qshift_v11_p0_ho
         "outputs/qshift_decoder_bank_v11/strict.py": OUT / "qshift_decoder_bank_v11/strict.py",
         "outputs/qshift_decoder_bank_v8/runkit.py": OUT / "qshift_decoder_bank_v8/runkit.py",
         **{f"outputs/qshift_p1_launcher/{n}": PKG / n
-           for n in ("envcheck.py", "ledger.py", "evidence.py", "scorer.py", "guard11p1.py", "guarded.py", "study_p1.py",
+           for n in ("envcheck.py", "ledger.py", "evidence.py", "scorer.py", "guard11p1.py", "guarded.py", "replay.py", "study_p1.py",
                      "launch_p1.py")},
         "outputs/qshift_p1_launcher/tests/fake_study.py": PKG / "tests/fake_study.py"}
 ROOTS = ["outputs/qshift_p1_launcher", "outputs/qshift_p1_launcher/tests", "outputs/qshift_v11_p0_hotfix",
@@ -36,7 +36,9 @@ ROOTS = ["outputs/qshift_p1_launcher", "outputs/qshift_p1_launcher/tests", "outp
 T = "outputs/qshift_p1_launcher/tests/"
 FREEZE = T + "FAKE_FREEZE.json"
 ENTRY = {"job": "fake_study:job", "preflight": "fake_study:preflight", "seed_keys": "fake_study:seed_keys",
-         "episodes": "fake_study:episodes", "plan": "fake_study:plan", "admit": "fake_study:admit"}
+         "episodes": "fake_study:episodes", "plan": "fake_study:plan", "admit": "fake_study:admit",
+         "replay": "fake_study:replay"}
+DECISIONS = {"control": {"g": [0, 1000000], "p_hat": [0.0, 1.0], "agree": [0.0, 1.0]}}
 PY = [sys.executable, "-B", "-E", "-s"]
 LAUNCHER = "outputs/qshift_p1_launcher/launch_p1.py"
 MB = 1 << 20
@@ -68,7 +70,7 @@ def build_repo(base, entry=None, fixed=("bank:A", "bank:B"), learned="stop_run",
     files = sorted(set(COPY) | {T + n for n in ("fake_seeds.json", "fake_reserved.json", "fake_training.json")})
     spec = dict(training=T + "fake_training.json", seeds=T + "fake_seeds.json", reserved_seeds=[T + "fake_reserved.json"],
                 episodes={"AA": 2, "BB": 1}, workers=2, entry=entry or ENTRY, import_roots=ROOTS, fixed_keys=list(fixed),
-                learned_key_rule=learned, limits=limits or LIMITS)
+                learned_key_rule=learned, limits=limits or LIMITS, replay={"decisions": DECISIONS})
     code = ("import sys, json; sys.path[:0] = [r'%s/' + r for r in %r]; import study_p1 as S; "
             "sys.stdout.buffer.write(S.make_freeze(r'%s', %r, %r, imports=['fake_study'], **json.loads(sys.argv[1])))"
             % (repo.as_posix(), ROOTS, repo.as_posix(), head, files))
@@ -134,6 +136,9 @@ class LauncherTests(Base):
         self.assertEqual(guard_record(repo)["state"], "ok")
         self.assertTrue(0 < g["peak_job_memory"] <= LIMITS["memory"] and 0 < g["peak_disk"] <= LIMITS["disk"], g)
         self.assertGreaterEqual(g["processes"], 3)          # the launcher and two workers, at least
+        for f in (run / "episodes").iterdir():                # every admitted record carries its replayed trace
+            tr = json.loads((f / "record.json").read_text())["trace"]
+            self.assertEqual([(i["block"], i["name"]) for i in tr], [(t, "control") for t in range(3)])
         sys.stderr.write(chr(10) + "[measured, fake study, 3 episodes] " + json.dumps(g, sort_keys=True) + chr(10))
         d = ledger_of(repo)
         self.assertEqual(len(list((d / "seeds").iterdir())), 54)
@@ -353,6 +358,36 @@ class GuardTests(Base):
                 self.assertFalse((ledger_of(repo) / "guard").exists())
 
 
+class ReplayTests(Base):
+    """Part 5: ordered counts, the decision trace, estimator bounds and replay. Each fault job draws its whole plan."""
+
+    def _refused(self, job, msg):
+        repo, head = build_repo(self.tmp, entry={**ENTRY, "job": job})
+        run = self.tmp / "run"
+        rc, out = launch(repo, run, head)
+        self.assertNotEqual(rc, 0)
+        self.assertEqual(json.loads((run / "CLOSE.json").read_text())["outcome"], "failed")
+        self.assertIn(msg, out)
+
+    def test_20_decision_using_evaluation_labels_does_not_replay(self):
+        self._refused("fake_study:job_peek", "replay differs from the record at item 1")
+
+    def test_21_estimate_outside_its_bounds(self):
+        self._refused("fake_study:job_oob", "p_hat = 1.5 is outside its bounds")
+
+    def test_22_non_finite_value_refused_in_the_job(self):
+        self._refused("fake_study:job_nan", "g: not finite")
+
+    def test_23_undeclared_decision(self):
+        self._refused("fake_study:job_undeclared", "'secret' is not declared")
+
+    def test_24_recorded_decision_not_made(self):
+        self._refused("fake_study:job_retrace", "replay differs from the record at item 1")
+
+    def test_25_recorded_counts_must_be_the_archived_rows(self):
+        self._refused("fake_study:job_recount", "recorded detector counts differ from the archived rows")
+
+
 class UnitTests(Base):
     def test_rows_and_scorer(self):
         """Role rules, label withholding, and the scorer catching changed rows, predictions or counts."""
@@ -404,6 +439,29 @@ class UnitTests(Base):
             zz.writestr("extra.npy", zz.read("prediction/k:eval/B.npy"))
         with self.assertRaises(SC.Mismatch):
             SC.score_episode(rec, buf.getvalue(), d)
+        # part 5: what a replay may read, and the bounds check
+        import replay as RP
+        self.assertEqual(meta["counts"]["k:det"]["n"], 4)
+        self.assertEqual(set(meta["counts"]), {"k:det", "k:lab"})
+        inp = RP.Inputs(rec, raw)
+        k, n = inp.counts("k:det")
+        self.assertEqual(([int(c) for c in k], n), (meta["counts"]["k:det"]["k"], 4))
+        self.assertEqual(inp.labels("k:lab").shape, (3,))
+        for bad in (lambda: inp.detectors("k:eval"), lambda: inp.labels("k:eval"), lambda: inp.labels("k:det")):
+            with self.assertRaises(Exception):
+                bad()
+        with self.assertRaises(Exception):
+            rows.counts("k:eval")
+        dec = {"c": {"v": [0, 1]}}
+        RP.check_trace([{"block": 0, "name": "c", "output": {"v": 0.5}}], dec)
+        for tr in ([{"block": 0, "name": "c", "output": {"v": 2}}], [{"block": 0, "name": "c", "output": {"v": True}}],
+                   [{"block": 0, "name": "c", "output": {}}], [{"block": 0, "name": "d", "output": {"v": 0}}], [],
+                   [{"block": 1, "name": "c", "output": {"v": 0}}, {"block": 0, "name": "c", "output": {"v": 0}}]):
+            with self.subTest(trace=tr), self.assertRaises(Exception):
+                RP.check_trace(tr, dec)
+        for spec in ({"decisions": {}}, {"decisions": {"c": {"v": [1, 0]}}}, {"decisions": {"c": {"v": [0, float("inf")]}}}, {}):
+            with self.subTest(spec=spec), self.assertRaises(Exception):
+                RP.check_decisions(spec)
 
     def test_ledger_claim_and_draws(self):
         import ledger as L

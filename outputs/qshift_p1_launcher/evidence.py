@@ -14,6 +14,11 @@ Every arm is scored on the same rows in the same order: row i of evaluation_det/
 `errors(key, arm)` counts prediction != label inside this module. The job sees only the count. The independent
 scorer (scorer.py) recounts from the archive and checks the arrays against the ledger's digests.
 
+Ordered detector counts (part 5, Codex evidence schema B): for every detector-only and calibration partition the
+per-detector counts of the archived rows, in detector order, are recorded in the metadata (`counts`), and `counts(key)`
+gives the controller exactly those, computed from the same array that is archived. The scorer recomputes them from the
+archive. Evaluation partitions have no counts: the controller is not meant to read their rows.
+
 Limits: the separation is an interface, not a sandbox. Code running in the same process could reach the private
 label arrays. The protocol and review must state that the job uses only this API."""
 from __future__ import annotations
@@ -39,7 +44,7 @@ class Rows:
     def __init__(self, draws, roles):
         need(set(roles) == set(draws.plan) and set(roles.values()) <= set(ROLES), "row roles")
         self.draws, self.roles = draws, dict(roles)
-        self.members, self._lab, self._n, self.errs = {}, {}, {}, {}
+        self.members, self._lab, self._n, self.errs, self._counts = {}, {}, {}, {}, {}
 
     def _role(self, key, want):
         need(self.roles.get(key) == want, f"{key} is not a {want} partition")
@@ -50,6 +55,7 @@ class Rows:
         det = self.draws.draw(key, fn)
         need(isinstance(det, np.ndarray) and det.ndim == 2, f"{key}: detector rows")
         self.members[f"detector_only/{key}"] = _bits(det)
+        self._count(key, det)
         return det
 
     def labelled(self, key, fn):
@@ -58,7 +64,17 @@ class Rows:
         det, lab = self.draws.draw(key, fn)
         need(det.ndim == 2 and lab.ndim == 1, f"{key}: calibration rows")
         self.members[f"calibration_det/{key}"], self.members[f"calibration_lab/{key}"] = _bits(det), _bits(lab)
+        self._count(key, det)
         return det, lab
+
+    def _count(self, key, det):
+        self._counts[key] = (np.asarray(det, np.uint8).sum(axis=0).astype(np.int64), int(len(det)))
+
+    def counts(self, key):
+        """(per-detector counts in detector order, rows) of a drawn detector-only or calibration partition."""
+        need(key in self._counts, f"{key}: no counts (not drawn, or an evaluation partition)")
+        k, n = self._counts[key]
+        return k.copy(), n
 
     def evaluation(self, key, fn):
         """fn -> (detectors, labels). Returns the detectors only."""
@@ -89,5 +105,6 @@ class Rows:
         buf = io.BytesIO()
         np.savez(buf, **self.members)
         meta = {"rows": {k: self.draws.plan[k][1] for k in sorted(self.roles)}, "roles": dict(sorted(self.roles.items())),
-                "errors": {k: dict(sorted(v.items())) for k, v in sorted(self.errs.items())}, "arms": sorted(arms)}
+                "errors": {k: dict(sorted(v.items())) for k, v in sorted(self.errs.items())}, "arms": sorted(arms),
+                "counts": {k: {"k": [int(c) for c in v[0]], "n": v[1]} for k, v in sorted(self._counts.items())}}
         return buf.getvalue(), meta
