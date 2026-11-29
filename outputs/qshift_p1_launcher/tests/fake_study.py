@@ -82,6 +82,11 @@ def job(ep, name, fault=None):
         if fault == "badshape" and t == 1:
             rows.detectors(f"{k}:det", lambda seed, n: _det(seed, n - 1))
         rows.detectors(f"{k}:det", _det)
+        if fault == "slow" and t == 0:          # a stalled job after its first draw: the guard's time limit
+            import time
+            time.sleep(900)
+        if fault == "hog" and t == 0:           # more memory than the guard allows, after its first draw
+            bytearray(16 << 30)
         if fault == "double" and t == 1:
             rows.detectors(f"{k}:det", _det)
         rows.labelled(f"{k}:lab", _lab)
@@ -116,6 +121,14 @@ def job_tamper(ep, name):
 
 def job_skip_arm(ep, name):
     job(ep, name, "skip_arm")
+
+
+def job_slow(ep, name):
+    job(ep, name, "slow")
+
+
+def job_hog(ep, name):
+    job(ep, name, "hog")
 
 
 def job_sneaky(ep, name):

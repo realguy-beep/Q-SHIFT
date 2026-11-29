@@ -28,7 +28,8 @@ COPY = {"outputs/qshift_v11_p0_hotfix/lifecycle11p0.py": OUT / "qshift_v11_p0_ho
         "outputs/qshift_decoder_bank_v11/strict.py": OUT / "qshift_decoder_bank_v11/strict.py",
         "outputs/qshift_decoder_bank_v8/runkit.py": OUT / "qshift_decoder_bank_v8/runkit.py",
         **{f"outputs/qshift_p1_launcher/{n}": PKG / n
-           for n in ("envcheck.py", "ledger.py", "evidence.py", "scorer.py", "study_p1.py", "launch_p1.py")},
+           for n in ("envcheck.py", "ledger.py", "evidence.py", "scorer.py", "guard11p1.py", "guarded.py", "study_p1.py",
+                     "launch_p1.py")},
         "outputs/qshift_p1_launcher/tests/fake_study.py": PKG / "tests/fake_study.py"}
 ROOTS = ["outputs/qshift_p1_launcher", "outputs/qshift_p1_launcher/tests", "outputs/qshift_v11_p0_hotfix",
          "outputs/qshift_decoder_bank_v11", "outputs/qshift_decoder_bank_v8"]
@@ -38,13 +39,15 @@ ENTRY = {"job": "fake_study:job", "preflight": "fake_study:preflight", "seed_key
          "episodes": "fake_study:episodes", "plan": "fake_study:plan", "admit": "fake_study:admit"}
 PY = [sys.executable, "-B", "-E", "-s"]
 LAUNCHER = "outputs/qshift_p1_launcher/launch_p1.py"
+MB = 1 << 20
+LIMITS = {"seconds": 1200, "memory": 3072 * MB, "disk": 200 * MB, "free": 1024 * MB}
 
 
 def git(repo, *a):
     return subprocess.run(["git", "-C", str(repo), *a], capture_output=True, text=True, check=True).stdout.strip()
 
 
-def build_repo(base, entry=None, fixed=("bank:A", "bank:B"), learned="stop_run", mutate=None):
+def build_repo(base, entry=None, fixed=("bank:A", "bank:B"), learned="stop_run", mutate=None, limits=None):
     repo = base / "repo"
     for rel, src in COPY.items():
         (repo / rel).parent.mkdir(parents=True, exist_ok=True)
@@ -65,7 +68,7 @@ def build_repo(base, entry=None, fixed=("bank:A", "bank:B"), learned="stop_run",
     files = sorted(set(COPY) | {T + n for n in ("fake_seeds.json", "fake_reserved.json", "fake_training.json")})
     spec = dict(training=T + "fake_training.json", seeds=T + "fake_seeds.json", reserved_seeds=[T + "fake_reserved.json"],
                 episodes={"AA": 2, "BB": 1}, workers=2, entry=entry or ENTRY, import_roots=ROOTS, fixed_keys=list(fixed),
-                learned_key_rule=learned)
+                learned_key_rule=learned, limits=limits or LIMITS)
     code = ("import sys, json; sys.path[:0] = [r'%s/' + r for r in %r]; import study_p1 as S; "
             "sys.stdout.buffer.write(S.make_freeze(r'%s', %r, %r, imports=['fake_study'], **json.loads(sys.argv[1])))"
             % (repo.as_posix(), ROOTS, repo.as_posix(), head, files))
@@ -86,10 +89,25 @@ def ledger_of(repo):
     return L.ledger_dir(repo, fz["files"][fz["seeds"]])
 
 
-def launch(repo, run, head, py=PY):
-    p = subprocess.run(py + [str(repo / LAUNCHER), "launch", FREEZE, str(run), head], capture_output=True, text=True,
-                       cwd=repo, timeout=600)
-    return p.returncode, p.stdout + p.stderr
+def guard_log(repo):
+    f = ledger_of(repo) / "guard" / "output.log"
+    return f.read_text(errors="replace") if f.exists() else ""
+
+
+def launch(repo, run, head, py=PY, cmd="run"):
+    """The guarded start (`run`), or with cmd="launch" the launcher started directly. -> (exit code, all output)."""
+    p = subprocess.run(py + [str(repo / LAUNCHER), cmd, FREEZE, str(run), head], capture_output=True, text=True,
+                       cwd=repo, timeout=1500)
+    return p.returncode, p.stdout + p.stderr + guard_log(repo)
+
+
+def guard_record(repo):
+    return json.loads((ledger_of(repo) / "guard" / "GUARD.json").read_text())
+
+
+def admit_cmd(repo, run, dest):
+    return subprocess.run(PY + [str(repo / LAUNCHER), "admit", FREEZE, str(run), str(dest)], capture_output=True,
+                          text=True, cwd=repo)
 
 
 class Base(unittest.TestCase):
@@ -110,7 +128,13 @@ class LauncherTests(Base):
         dest = self.tmp / "admit.json"
         p = subprocess.run(PY + [str(repo / LAUNCHER), "admit", FREEZE, str(run), str(dest)], capture_output=True, text=True, cwd=repo)
         self.assertEqual(p.returncode, 0, p.stderr[-2000:])
-        self.assertEqual(json.loads(dest.read_text())["n"], 3)
+        adm = json.loads(dest.read_text())
+        self.assertEqual(adm["n"], 3)
+        g = adm["provenance"]["guard"]
+        self.assertEqual(guard_record(repo)["state"], "ok")
+        self.assertTrue(0 < g["peak_job_memory"] <= LIMITS["memory"] and 0 < g["peak_disk"] <= LIMITS["disk"], g)
+        self.assertGreaterEqual(g["processes"], 3)          # the launcher and two workers, at least
+        sys.stderr.write(chr(10) + "[measured, fake study, 3 episodes] " + json.dumps(g, sort_keys=True) + chr(10))
         d = ledger_of(repo)
         self.assertEqual(len(list((d / "seeds").iterdir())), 54)
         sc = self.tmp / "score.json"
@@ -254,6 +278,79 @@ class LedgerTests(Base):
     def test_14_every_arm_on_every_evaluation_partition(self):
         _, d, out = self._failed("fake_study:job_skip_arm")
         self.assertIn("arms predicted", out)
+
+
+class GuardTests(Base):
+    def test_15_unguarded_launch_refused_and_spends_nothing(self):
+        repo, head = build_repo(self.tmp)
+        run = self.tmp / "run"
+        rc, out = launch(repo, run, head, cmd="launch")
+        self.assertNotEqual(rc, 0)
+        self.assertIn("not started by the guard", out)
+        self.assertFalse(run.exists())
+        self.assertFalse((ledger_of(repo) / "ATTEMPT.json").exists())
+        rc, out = launch(repo, run, head)                   # nothing was spent: the guarded start still works
+        self.assertEqual(rc, 0, out[-3000:])
+        self.assertEqual(guard_record(repo)["state"], "ok")
+
+    def test_16_guard_record_elsewhere_does_not_count(self):
+        """A guard started by hand, with the frozen limits but its record outside the attempt's ledger folder."""
+        import guard11p1 as G
+        import guarded as GD
+        repo, head = build_repo(self.tmp)
+        run = self.tmp / "run"
+        argv = PY + [str(repo / LAUNCHER), "launch", FREEZE, str(run), head]
+        r = G.guard(argv, self.tmp / "elsewhere", run, poll=GD.POLL, **LIMITS)
+        self.assertEqual(r["state"], "nonzero_exit")
+        self.assertIn("no guard record for this attempt", (self.tmp / "elsewhere" / "output.log").read_text(errors="replace"))
+        self.assertFalse(run.exists())
+        self.assertFalse((ledger_of(repo) / "ATTEMPT.json").exists())
+
+    def test_17_time_limit_mid_run(self):
+        """Terminal failure after the first draw: the tree is ended, the attempt stays spent, nothing is admitted."""
+        repo, head = build_repo(self.tmp, entry={**ENTRY, "job": "fake_study:job_slow"}, limits={**LIMITS, "seconds": 150})
+        run = self.tmp / "run"
+        rc, out = launch(repo, run, head)
+        self.assertNotEqual(rc, 0)
+        g = guard_record(repo)
+        self.assertEqual((g["state"], g["processes_remaining"]), ("time_limit", 0), g)
+        d = ledger_of(repo)
+        self.assertTrue((d / "ATTEMPT.json").exists())
+        self.assertTrue(list((d / "seeds").glob("*.intent")))
+        p = admit_cmd(repo, run, self.tmp / "admit.json")
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("guard", p.stderr)
+        rc, out = launch(repo, self.tmp / "run_again", head)
+        self.assertNotEqual(rc, 0)
+        self.assertIn("already launched", out)
+        self.assertFalse((self.tmp / "run_again").exists())
+
+    def test_18_memory_limit_mid_run(self):
+        repo, head = build_repo(self.tmp, entry={**ENTRY, "job": "fake_study:job_hog"})
+        run = self.tmp / "run"
+        rc, out = launch(repo, run, head)
+        self.assertNotEqual(rc, 0)
+        g = guard_record(repo)
+        self.assertEqual((g["state"], g["processes_remaining"]), ("memory_limit", 0), g)
+        # Windows' peak includes the refused request (16 GiB here), so a failed run's peak is not memory in use.
+        self.assertLess(g["peak_job_memory"] - (16 << 30), LIMITS["memory"], g)
+        p = admit_cmd(repo, run, self.tmp / "admit.json")
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("guard", p.stderr)
+
+    def test_19_limits_must_be_frozen_and_whole(self):
+        for name, mutate, msg in (("missing", lambda fz: fz.pop("limits"), "freeze fields"),
+                                  ("float", lambda fz: fz["limits"].update(memory=1.5e9), "positive whole numbers"),
+                                  ("extra", lambda fz: fz["limits"].update(poll=1), "limits: fields")):
+            with self.subTest(name):
+                base = self.tmp / name
+                base.mkdir()
+                repo, head = build_repo(base, mutate=mutate)
+                rc, out = launch(repo, base / "run", head)
+                self.assertNotEqual(rc, 0)
+                self.assertIn(msg, out)
+                self.assertFalse((base / "run").exists())
+                self.assertFalse((ledger_of(repo) / "guard").exists())
 
 
 class UnitTests(Base):

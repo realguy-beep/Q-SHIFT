@@ -1,7 +1,11 @@
 """The study launcher's command line. Run from a clean checkout of the approved freeze commit:
 
-  python -B -E -s outputs/qshift_p1_launcher/launch_p1.py launch <freeze> <run folder> <approved head>
+  python -B -E -s outputs/qshift_p1_launcher/launch_p1.py run    <freeze> <run folder> <approved head>
   python -B -E -s outputs/qshift_p1_launcher/launch_p1.py admit  <freeze> <run folder> <output json>
+
+`run` is the start: it verifies the freeze and its preflight, then runs `launch` as the child of the whole-run guard
+under the freeze's limits (guarded.py). `launch` started any other way refuses before it claims anything:
+  python -B -E -s outputs/qshift_p1_launcher/launch_p1.py launch <freeze> <run folder> <approved head>
 
 Before anything from the repository is imported, sys.path is set to the interpreter's own folders plus the freeze's
 declared import roots, read from the committed freeze at HEAD. Everything else is checked by study_p1."""
@@ -30,6 +34,10 @@ def main(argv):
     cmd, freeze_rel, run, last = argv
     repo = _setup(freeze_rel)
     import study_p1 as S
+    if cmd == "run":
+        rec = S.run_guarded(repo, freeze_rel, run, last)
+        print(json.dumps(rec, sort_keys=True))
+        raise SystemExit(0 if rec["state"] == "ok" else 1)
     if cmd == "launch":
         close = S.launch(repo, freeze_rel, run, last)
         print(close["outcome"])

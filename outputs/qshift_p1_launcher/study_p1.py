@@ -15,19 +15,23 @@ What changes from study11p0
     which is what the lifecycle does with any failed job.
 
 Freeze: {"schema", "code_head", "runtime", "files", "training", "seeds", "reserved_seeds", "episodes", "workers",
-         "entry", "import_roots", "dists", "fixed_keys", "learned_key_rule"}
+         "entry", "import_roots", "dists", "fixed_keys", "learned_key_rule", "limits"}
   entry: {"job", "preflight", "seed_keys", "episodes", "plan", "admit"}: each "module:function"
 Ledger (ledger.py): one attempt per seed inventory, claimed outside the run folder before reservation; every sampler
 call journalled before it is made; admission checks the ledger against the study's frozen draw plan.
+Guard (guarded.py, part 4): `run_guarded` is the only start; `launch` refuses unless it is the guard's child, in the
+guard's job, under the freeze's limits; `admit` requires the guard's clean record.
 Trust root and limits as study11p0: the freeze commit the owner approved; hashes, not signatures."""
 from __future__ import annotations
 
 import importlib
 import io
 import subprocess
+import sys
 from pathlib import Path
 
 import envcheck as E  # noqa: I001
+import guarded as GD
 import ledger as L
 import lifecycle11p0 as LC
 import runkit as RK
@@ -35,7 +39,7 @@ from strict import check_inventory, jbytes, loads, need, sha
 
 SCHEMA = "qshift-p1-freeze-1"
 FIELDS = {"schema", "code_head", "runtime", "files", "training", "seeds", "reserved_seeds", "episodes", "workers",
-          "entry", "import_roots", "dists", "fixed_keys", "learned_key_rule"}
+          "entry", "import_roots", "dists", "fixed_keys", "learned_key_rule", "limits"}
 ENTRY = {"job", "preflight", "seed_keys", "episodes", "plan", "admit"}
 LEARNED_KEY_RULES = {"stop_run"}
 SEED_FIELDS = ("seeds", "rehearsal_seeds", "diag_seeds", "train_seeds", "screen_seeds")
@@ -123,6 +127,7 @@ class Study:
         need(isinstance(fz["fixed_keys"], list) and fz["fixed_keys"] and all(type(k) is str for k in fz["fixed_keys"]) and
              len(set(fz["fixed_keys"])) == len(fz["fixed_keys"]), "fixed keys")
         need(fz["learned_key_rule"] in LEARNED_KEY_RULES, "learned-key rule")
+        GD.check_limits(fz["limits"])
         files, data = fz["files"], {}
         need(isinstance(files, dict) and files and {fz["training"], fz["seeds"], *fz["reserved_seeds"]} <= set(files),
              "inputs are not in the freeze")
@@ -205,6 +210,7 @@ def launch(repo, freeze_rel, run_dir, approved_head, *, stall_timeout=20_000):
     admit_fn = resolve(b.context, "admit")
     need(not Path(run_dir).exists(), f"{Path(run_dir).name} already exists")
     d = L.ledger_dir(study.repo, b.identity["seeds_sha256"])
+    GD.inside_guard(d, b.freeze["limits"])          # before the claim: an unguarded start spends nothing
     L.claim(d, {"head": b.identity["head"], "freeze_sha256": b.identity["freeze_sha256"], "run_folder": Path(run_dir).name,
                 "claimed": LC.now()})
 
@@ -218,14 +224,34 @@ def launch(repo, freeze_rel, run_dir, approved_head, *, stall_timeout=20_000):
                       admission=lambda body, episodes, used: check_study(b, admit_fn, body, episodes, used, d))
 
 
+def run_guarded(repo, freeze_rel, run_dir, approved_head):
+    """The only start of a study: verify, then `launch_p1.py launch` as the guard's child under the frozen limits.
+    -> the guard's record."""
+    need(type(approved_head) is str, "an approved revision is required to launch")
+    study = Study(repo, freeze_rel)
+    b = study.verify(approved_head)
+    bad = preflight(b)
+    need(bad == [], f"preflight: {bad}")
+    resolve(b.context, "admit")
+    need(not Path(run_dir).exists(), f"{Path(run_dir).name} already exists")
+    d = L.ledger_dir(study.repo, b.identity["seeds_sha256"])
+    need(not (d / "ATTEMPT.json").exists() and not GD.record_dir(d).exists(),
+         "this seed inventory was already launched")
+    me = Path(__file__).resolve().with_name("launch_p1.py")
+    need(me.is_relative_to(study.repo) and me.relative_to(study.repo).as_posix() in b.freeze["files"], "launcher is not frozen")
+    argv = [sys.executable, "-B", "-E", "-s", str(me), "launch", freeze_rel, str(Path(run_dir).resolve()), approved_head]
+    return GD.run(argv, d, run_dir, b.freeze["limits"])
+
+
 def admit(repo, freeze_rel, run_dir):
     """-> (study's admitted pairs, provenance). The only way analysis obtains records."""
     study = Study(repo, freeze_rel)
     b = study.verify()
-    body, episodes, used, close_sha = LC.load_success(run_dir)
     d = L.ledger_dir(study.repo, b.identity["seeds_sha256"])
+    guard = GD.accepted(d, b.freeze["limits"])
+    body, episodes, used, close_sha = LC.load_success(run_dir)
     pairs = check_study(b, resolve(b.context, "admit"), body, episodes, used, d)
-    return pairs, {"run_id": body["run_id"], "close_sha256": close_sha, **b.identity}
+    return pairs, {"run_id": body["run_id"], "close_sha256": close_sha, "guard": guard, **b.identity}
 
 
 def check_study(b, admit_fn, body, episodes, used, ledger_d):
@@ -260,7 +286,7 @@ def draws(ep, plan):
 
 
 def make_freeze(repo, code_head, files, *, training, seeds, reserved_seeds, episodes, workers, entry, import_roots,
-                fixed_keys, learned_key_rule="stop_run", imports=()):
+                fixed_keys, limits, learned_key_rule="stop_run", imports=()):
     """Freeze bytes for `code_head`. `imports`: module names to load first, so their distributions are recorded."""
     repo = Path(repo).resolve()
     for m in imports:
@@ -270,4 +296,4 @@ def make_freeze(repo, code_head, files, *, training, seeds, reserved_seeds, epis
                    "files": {r: norm(r, blobs[r]) for r in sorted(files)}, "training": training, "seeds": seeds,
                    "reserved_seeds": sorted(reserved_seeds), "episodes": episodes, "workers": workers, "entry": entry,
                    "import_roots": import_roots, "dists": E.loaded_dists(repo), "fixed_keys": fixed_keys,
-                   "learned_key_rule": learned_key_rule})
+                   "learned_key_rule": learned_key_rule, "limits": limits})
