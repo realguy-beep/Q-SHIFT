@@ -1,0 +1,101 @@
+{
+ "first_pass": {
+  "mutants": 29,
+  "killed": 24,
+  "survived": [
+   "attempt_claim",
+   "guard_parent_pid",
+   "guard_job_limits",
+   "replay_rows_role",
+   "replay_labels_role"
+  ],
+  "note": "per-mutant detail of the first pass was not saved (output path error); only this summary line"
+ },
+ "rerun_after_test_fixes": {
+  "mutants": 5,
+  "killed": 5,
+  "survived": [],
+  "results": [
+   {
+    "id": "attempt_claim",
+    "file": "ledger.py",
+    "tests": [
+     "test_09_second_attempt_refused_whatever_the_folder",
+     "UnitTests"
+    ],
+    "result": "killed",
+    "seconds": 210,
+    "tail": [
+     "FAIL: test_ledger_claim_and_draws (tests.test_launcher.UnitTests.test_ledger_claim_and_draws)",
+     "AssertionError: AttemptRefused not raised",
+     "Ran 11 tests in 209.737s",
+     "FAILED (failures=1)"
+    ]
+   },
+   {
+    "id": "guard_parent_pid",
+    "file": "guarded.py",
+    "tests": [
+     "test_15_unguarded_launch_refused_and_spends_nothing",
+     "test_16_guard_record_elsewhere_does_not_count",
+     "UnitTests"
+    ],
+    "result": "killed",
+    "seconds": 220,
+    "tail": [
+     "FAIL: test_guard_imitations (tests.test_launcher.UnitTests.test_guard_imitations)",
+     "AssertionError: \"parent process\" does not match \"the job's limits differ from the guard's: (0, 0)\"",
+     "Ran 12 tests in 219.721s",
+     "FAILED (failures=1)"
+    ]
+   },
+   {
+    "id": "guard_job_limits",
+    "file": "guarded.py",
+    "tests": [
+     "test_15_unguarded_launch_refused_and_spends_nothing",
+     "test_16_guard_record_elsewhere_does_not_count",
+     "UnitTests"
+    ],
+    "result": "killed",
+    "seconds": 182,
+    "tail": [
+     "FAIL: test_guard_imitations (tests.test_launcher.UnitTests.test_guard_imitations)",
+     "AssertionError: Exception not raised",
+     "Ran 12 tests in 181.186s",
+     "FAILED (failures=1)"
+    ]
+   },
+   {
+    "id": "replay_rows_role",
+    "file": "replay.py",
+    "tests": [
+     "UnitTests"
+    ],
+    "result": "killed",
+    "seconds": 10,
+    "tail": [
+     "FAIL: test_rows_and_scorer (tests.test_launcher.UnitTests.test_rows_and_scorer)",
+     "AssertionError: \"replay may not read\" does not match \"'calibration_det/k:eval'\"",
+     "Ran 10 tests in 9.590s",
+     "FAILED (failures=1)"
+    ]
+   },
+   {
+    "id": "replay_labels_role",
+    "file": "replay.py",
+    "tests": [
+     "UnitTests"
+    ],
+    "result": "killed",
+    "seconds": 10,
+    "tail": [
+     "FAIL: test_rows_and_scorer (tests.test_launcher.UnitTests.test_rows_and_scorer)",
+     "AssertionError: \"replay may not read\" does not match \"'calibration_lab/k:eval'\"",
+     "Ran 10 tests in 9.718s",
+     "FAILED (failures=1)"
+    ]
+   }
+  ]
+ }
+}

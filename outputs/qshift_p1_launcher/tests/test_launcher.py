@@ -448,9 +448,9 @@ class UnitTests(Base):
         self.assertEqual(([int(c) for c in k], n), (meta["counts"]["k:det"]["k"], 4))
         self.assertEqual(inp.labels("k:lab").shape, (3,))
         for bad in (lambda: inp.detectors("k:eval"), lambda: inp.labels("k:eval"), lambda: inp.labels("k:det")):
-            with self.assertRaises(Exception):
+            with self.assertRaisesRegex(Exception, "replay may not read"):    # refused by role, not by accident
                 bad()
-        with self.assertRaises(Exception):
+        with self.assertRaisesRegex(Exception, "no counts"):
             rows.counts("k:eval")
         dec = {"c": {"v": [0, 1]}}
         RP.check_trace([{"block": 0, "name": "c", "output": {"v": 0.5}}], dec)
@@ -462,6 +462,25 @@ class UnitTests(Base):
         for spec in ({"decisions": {}}, {"decisions": {"c": {"v": [1, 0]}}}, {"decisions": {"c": {"v": [0, float("inf")]}}}, {}):
             with self.subTest(spec=spec), self.assertRaises(Exception):
                 RP.check_decisions(spec)
+
+    def test_guard_imitations(self):
+        """A guard record in the right place with the frozen limits is not enough: the parent must be the guard that
+        wrote it, and Windows must report the guard's job around this process."""
+        import guard11p1 as G
+        import guarded as GD
+        d = self.tmp / "L"
+        GD.record_dir(d).mkdir(parents=True)
+        start = {"schema": G.SCHEMA, "limits": {**LIMITS, "poll": GD.POLL}}
+        f = GD.record_dir(d) / "START.json"
+        f.write_text(json.dumps({**start, "guard_pid": os.getppid() + 1}))
+        with self.assertRaisesRegex(Exception, "parent process"):
+            GD.inside_guard(d, LIMITS)
+        f.write_text(json.dumps({**start, "guard_pid": os.getppid()}))     # the right parent, but no guard job
+        with self.assertRaisesRegex(Exception, "not in a job object|the job's limits differ"):
+            GD.inside_guard(d, LIMITS)
+        f.write_text(json.dumps({**start, "limits": {**LIMITS, "memory": 1, "poll": GD.POLL}, "guard_pid": os.getppid()}))
+        with self.assertRaisesRegex(Exception, "limits differ from the freeze"):
+            GD.inside_guard(d, LIMITS)
 
     def test_ledger_claim_and_draws(self):
         import ledger as L
