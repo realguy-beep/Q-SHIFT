@@ -45,24 +45,57 @@ def preflight(keys):
     return out
 
 
-def _plan(ctx, name):
+ROWS = 64
+
+
+def _seeds(ctx, name):
     import study_p1 as S
     s, e = name.rsplit("_e", 1)
     seeds = S.frozen_json(ctx, "seeds")["seeds"]
     return s, int(e), {f"b{t:02d}": seeds[f"fake:{s}:e{e}:b{t}"] for t in range(BLOCKS)}
 
 
-def job(ep, name):
-    s, e, plan = _plan(ep.context, name)
+def plan(ctx, name):
+    """The frozen draw plan: {key: [seed, rows]}."""
+    return {k: [v, ROWS] for k, v in _seeds(ctx, name)[2].items()}
+
+
+def _sample(seed, rows):
+    return np.random.default_rng(seed).random(rows) < 0.1
+
+
+def job(ep, name, fault=None):
+    import study_p1 as S
+    s, e, _ = _seeds(ep.context, name)
+    dr = S.draws(ep, plan(ep.context, name))
     ep.sampling_intent()
     bits = {}
     for t in range(BLOCKS):
-        rng = np.random.default_rng(plan[f"b{t:02d}"])
-        bits[f"b{t:02d}"] = np.packbits(rng.random(64) < 0.1)
-    ep.sampling_confirmed(plan)
+        k = f"b{t:02d}"
+        if fault == "unplanned" and t == 1:
+            dr.draw("b99", _sample)
+        if fault == "badshape" and t == 1:
+            dr.draw(k, lambda seed, rows: _sample(seed, rows - 1))
+        bits[k] = np.packbits(dr.draw(k, _sample))
+        if fault == "double" and t == 1:
+            dr.draw(k, _sample)
+    used = dr.finish()
+    ep.sampling_confirmed(used)
     buf = io.BytesIO()
     np.savez_compressed(buf, **bits)
-    ep.commit({"schedule": s, "episode": e, "seeds": plan}, buf.getvalue())
+    ep.commit({"schedule": s, "episode": e, "seeds": used, "draws": dr.done}, buf.getvalue())
+
+
+def job_double(ep, name):
+    job(ep, name, "double")
+
+
+def job_badshape(ep, name):
+    job(ep, name, "badshape")
+
+
+def job_unplanned(ep, name):
+    job(ep, name, "unplanned")
 
 
 def job_sneaky(ep, name):
@@ -79,7 +112,7 @@ def admit(b, episodes):
     out = []
     for nm in b.jobs:
         r = loads(episodes[nm][0])
-        s, e, plan = _plan(b.context, nm)
-        need((r["schedule"], r["episode"], r["seeds"]) == (s, e, plan), f"{nm}: record")
+        s, e, sd = _seeds(b.context, nm)
+        need((r["schedule"], r["episode"], r["seeds"]) == (s, e, sd), f"{nm}: record")
         out.append(r)
     return out

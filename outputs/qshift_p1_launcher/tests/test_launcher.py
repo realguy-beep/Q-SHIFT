@@ -27,14 +27,14 @@ import envcheck as E  # noqa: E402
 COPY = {"outputs/qshift_v11_p0_hotfix/lifecycle11p0.py": OUT / "qshift_v11_p0_hotfix/lifecycle11p0.py",
         "outputs/qshift_decoder_bank_v11/strict.py": OUT / "qshift_decoder_bank_v11/strict.py",
         "outputs/qshift_decoder_bank_v8/runkit.py": OUT / "qshift_decoder_bank_v8/runkit.py",
-        **{f"outputs/qshift_p1_launcher/{n}": PKG / n for n in ("envcheck.py", "study_p1.py", "launch_p1.py")},
+        **{f"outputs/qshift_p1_launcher/{n}": PKG / n for n in ("envcheck.py", "ledger.py", "study_p1.py", "launch_p1.py")},
         "outputs/qshift_p1_launcher/tests/fake_study.py": PKG / "tests/fake_study.py"}
 ROOTS = ["outputs/qshift_p1_launcher", "outputs/qshift_p1_launcher/tests", "outputs/qshift_v11_p0_hotfix",
          "outputs/qshift_decoder_bank_v11", "outputs/qshift_decoder_bank_v8"]
 T = "outputs/qshift_p1_launcher/tests/"
 FREEZE = T + "FAKE_FREEZE.json"
 ENTRY = {"job": "fake_study:job", "preflight": "fake_study:preflight", "seed_keys": "fake_study:seed_keys",
-         "episodes": "fake_study:episodes", "admit": "fake_study:admit"}
+         "episodes": "fake_study:episodes", "plan": "fake_study:plan", "admit": "fake_study:admit"}
 PY = [sys.executable, "-B", "-E", "-s"]
 LAUNCHER = "outputs/qshift_p1_launcher/launch_p1.py"
 
@@ -78,6 +78,12 @@ def build_repo(base, entry=None, fixed=("bank:A", "bank:B"), learned="stop_run",
     return repo, git(repo, "rev-parse", "HEAD")
 
 
+def ledger_of(repo):
+    import ledger as L
+    fz = json.loads((repo / FREEZE).read_text())
+    return L.ledger_dir(repo, fz["files"][fz["seeds"]])
+
+
 def launch(repo, run, head, py=PY):
     p = subprocess.run(py + [str(repo / LAUNCHER), "launch", FREEZE, str(run), head], capture_output=True, text=True,
                        cwd=repo, timeout=600)
@@ -103,6 +109,21 @@ class LauncherTests(Base):
         p = subprocess.run(PY + [str(repo / LAUNCHER), "admit", FREEZE, str(run), str(dest)], capture_output=True, text=True, cwd=repo)
         self.assertEqual(p.returncode, 0, p.stderr[-2000:])
         self.assertEqual(json.loads(dest.read_text())["n"], 3)
+        d = ledger_of(repo)
+        self.assertEqual(len(list((d / "seeds").iterdir())), 18)
+        self.assertEqual(json.loads((d / "BOUND.json").read_text())["run_id"], json.loads((run / "RUN.json").read_text())["run_id"])
+        # admission fails once a sampler call is missing from the ledger, or an extra one appears
+        done = sorted((d / "seeds").glob("*.done"))[0]
+        keep = done.read_bytes()
+        done.unlink()
+        p = subprocess.run(PY + [str(repo / LAUNCHER), "admit", FREEZE, str(run), str(dest)], capture_output=True, text=True, cwd=repo)
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("ledger", p.stderr)
+        done.write_bytes(keep)
+        (d / "seeds" / "999.intent").write_text("{}")
+        p = subprocess.run(PY + [str(repo / LAUNCHER), "admit", FREEZE, str(run), str(dest)], capture_output=True, text=True, cwd=repo)
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("ledger", p.stderr)
 
     def test_02_flags_required(self):
         """Without -E (or -B, -s) nothing is reserved."""
@@ -175,8 +196,78 @@ class LauncherTests(Base):
         self.assertFalse(run.exists())
 
 
+class LedgerTests(Base):
+    def test_09_second_attempt_refused_whatever_the_folder(self):
+        """The FB2 F01 case: a second launch on the same seed inventory, in a new folder or from another worktree."""
+        repo, head = build_repo(self.tmp)
+        rc, out = launch(repo, self.tmp / "run1", head)
+        self.assertEqual(rc, 0, out[-2000:])
+        shutil.move(str(self.tmp / "run1"), str(self.tmp / "run1_set_aside"))
+        rc, out = launch(repo, self.tmp / "run1", head)
+        self.assertNotEqual(rc, 0)
+        self.assertIn("already launched", out)
+        self.assertFalse((self.tmp / "run1").exists())
+        wt = self.tmp / "wt"
+        git(repo, "worktree", "add", "-q", "--detach", str(wt), head)
+        rc, out = launch(wt, self.tmp / "run2", head)
+        self.assertNotEqual(rc, 0)
+        self.assertIn("already launched", out)
+        self.assertFalse((self.tmp / "run2").exists())
+
+    def _failed(self, job):
+        repo, head = build_repo(self.tmp, entry={**ENTRY, "job": job})
+        run = self.tmp / "run"
+        rc, out = launch(repo, run, head)
+        self.assertNotEqual(rc, 0)
+        self.assertEqual(json.loads((run / "CLOSE.json").read_text())["outcome"], "failed")
+        return repo, ledger_of(repo), out
+
+    def test_10_seed_drawn_twice(self):
+        _, d, out = self._failed("fake_study:job_double")
+        self.assertIn("drawn twice", out)
+
+    def test_11_wrong_shape_leaves_spent_seed(self):
+        _, d, out = self._failed("fake_study:job_badshape")
+        self.assertIn("wrong shape", out)
+        names = {p.name for p in (d / "seeds").iterdir()}
+        spent = {n[:-7] for n in names if n.endswith(".intent")} - {n[:-5] for n in names if n.endswith(".done")}
+        self.assertTrue(spent, "an intent without a done must remain")
+
+    def test_12_unplanned_key_never_reaches_the_sampler(self):
+        _, d, out = self._failed("fake_study:job_unplanned")
+        self.assertIn("b99 is not planned", out)
+
+
 class UnitTests(Base):
+    def test_ledger_claim_and_draws(self):
+        import ledger as L
+        import numpy as np
+        d = self.tmp / "L"
+        L.claim(d, {"x": 1})
+        with self.assertRaises(L.AttemptRefused):
+            L.claim(d, {"x": 2})
+        L.bind(d, "r1")
+        with self.assertRaises(FileExistsError):
+            L.bind(d, "r2")
+        with self.assertRaises(Exception):
+            L.Draws(d, "other", "J", {"k": (5, 3)})
+        dr = L.Draws(d, "r1", "J", {"k": (5, 3), "m": (6, 2)})
+        dr.draw("k", lambda s, r: np.zeros((r, 4)))
+        with self.assertRaises(Exception):
+            dr.finish()
+        dr.draw("m", lambda s, r: (np.zeros(r), np.ones(r)))
+        self.assertEqual(dr.finish(), {"k": 5, "m": 6})
+        self.assertEqual(set(L.check(d, "r1", {"J": {"k": (5, 3), "m": (6, 2)}})["J"]), {"k", "m"})
+        with self.assertRaises(Exception):
+            L.check(d, "r1", {"J": {"k": (5, 3), "m": (6, 2), "n": (7, 1)}})
+        dr2 = L.Draws(d, "r1", "J2", {"k": (5, 3)})
+        with self.assertRaises(L.AttemptRefused):
+            dr2.draw("k", lambda s, r: np.zeros(r))
+        with self.assertRaises(Exception):
+            L.Draws(d, "r1", "J3", {"a": (8, 1), "b": (8, 1)})
+
     def test_launch_takes_no_callables(self):
+        import ledger  # noqa: F401  (importable outside a run)
         import study_p1 as S
         sig = inspect.signature(S.launch)
         self.assertEqual(list(sig.parameters), ["repo", "freeze_rel", "run_dir", "approved_head", "stall_timeout"])

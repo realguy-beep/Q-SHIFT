@@ -16,7 +16,9 @@ What changes from study11p0
 
 Freeze: {"schema", "code_head", "runtime", "files", "training", "seeds", "reserved_seeds", "episodes", "workers",
          "entry", "import_roots", "dists", "fixed_keys", "learned_key_rule"}
-  entry: {"job", "preflight", "seed_keys", "episodes", "admit"}: each "module:function"
+  entry: {"job", "preflight", "seed_keys", "episodes", "plan", "admit"}: each "module:function"
+Ledger (ledger.py): one attempt per seed inventory, claimed outside the run folder before reservation; every sampler
+call journalled before it is made; admission checks the ledger against the study's frozen draw plan.
 Trust root and limits as study11p0: the freeze commit the owner approved; hashes, not signatures."""
 from __future__ import annotations
 
@@ -26,6 +28,7 @@ import subprocess
 from pathlib import Path
 
 import envcheck as E  # noqa: I001
+import ledger as L
 import lifecycle11p0 as LC
 import runkit as RK
 from strict import check_inventory, jbytes, loads, need, sha
@@ -33,7 +36,7 @@ from strict import check_inventory, jbytes, loads, need, sha
 SCHEMA = "qshift-p1-freeze-1"
 FIELDS = {"schema", "code_head", "runtime", "files", "training", "seeds", "reserved_seeds", "episodes", "workers",
           "entry", "import_roots", "dists", "fixed_keys", "learned_key_rule"}
-ENTRY = {"job", "preflight", "seed_keys", "episodes", "admit"}
+ENTRY = {"job", "preflight", "seed_keys", "episodes", "plan", "admit"}
 LEARNED_KEY_RULES = {"stop_run"}
 SEED_FIELDS = ("seeds", "rehearsal_seeds", "diag_seeds", "train_seeds", "screen_seeds")
 norm = E.norm
@@ -200,13 +203,19 @@ def launch(repo, freeze_rel, run_dir, approved_head, *, stall_timeout=20_000):
     bad = preflight(b)
     need(bad == [], f"preflight: {bad}")
     admit_fn = resolve(b.context, "admit")
+    need(not Path(run_dir).exists(), f"{Path(run_dir).name} already exists")
+    d = L.ledger_dir(study.repo, b.identity["seeds_sha256"])
+    L.claim(d, {"head": b.identity["head"], "freeze_sha256": b.identity["freeze_sha256"], "run_folder": Path(run_dir).name,
+                "claimed": LC.now()})
 
     def again():
         need(study.verify().identity == b.identity, "the study changed during the run")
     res = LC.reserve(run_dir, b.identity, b.jobs, b.freeze["workers"])
-    return LC.execute(res, [(n, n) for n in b.jobs], _job, context=b.context, stall_timeout=stall_timeout,
+    L.bind(d, res.body["run_id"])
+    ctx = {**b.context, "ledger": str(d)}
+    return LC.execute(res, [(n, n) for n in b.jobs], _job, context=ctx, stall_timeout=stall_timeout,
                       commit_hook=(__name__, "worker_check"), final_check=again,
-                      admission=lambda body, episodes, used: check_study(b, admit_fn, body, episodes, used))
+                      admission=lambda body, episodes, used: check_study(b, admit_fn, body, episodes, used, d))
 
 
 def admit(repo, freeze_rel, run_dir):
@@ -214,17 +223,28 @@ def admit(repo, freeze_rel, run_dir):
     study = Study(repo, freeze_rel)
     b = study.verify()
     body, episodes, used, close_sha = LC.load_success(run_dir)
-    return check_study(b, resolve(b.context, "admit"), body, episodes, used), \
-        {"run_id": body["run_id"], "close_sha256": close_sha, **b.identity}
+    d = L.ledger_dir(study.repo, b.identity["seeds_sha256"])
+    pairs = check_study(b, resolve(b.context, "admit"), body, episodes, used, d)
+    return pairs, {"run_id": body["run_id"], "close_sha256": close_sha, **b.identity}
 
 
-def check_study(b, admit_fn, body, episodes, used):
+def check_study(b, admit_fn, body, episodes, used, ledger_d):
     need(body["identity"] == b.identity, "the run belongs to another revision, freeze, runtime or input set")
     need(body["jobs"] == b.jobs and body["workers"] == b.freeze["workers"], "the run's jobs or workers differ from the freeze")
+    plan_fn = resolve(b.context, "plan")
+    plans = {nm: {k: tuple(v) for k, v in plan_fn(b.context, nm).items()} for nm in b.jobs}
+    calls = L.check(ledger_d, body["run_id"], plans)
     for nm in b.jobs:
         rec = loads(episodes[nm][0])
+        need(rec.get("seeds") == {k: s for k, (s, _) in sorted(plans[nm].items())}, f"{nm}: record seeds differ from the plan")
         need(used[nm] == sha(jbytes(rec.get("seeds"))), f"{nm}: seeds differ from the confirmed ones")
+        need(rec.get("draws") == calls[nm], f"{nm}: record's draws differ from the ledger")
     return admit_fn(b, episodes)
+
+
+def draws(ep, plan):
+    """The job's sampler-call ledger. plan: {key: (seed, rows)}, from the study's frozen plan entry."""
+    return L.Draws(ep.context["ledger"], ep.run_id, ep.name, {k: tuple(v) for k, v in plan.items()})
 
 
 def make_freeze(repo, code_head, files, *, training, seeds, reserved_seeds, episodes, workers, entry, import_roots,
