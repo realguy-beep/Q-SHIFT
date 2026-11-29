@@ -231,20 +231,32 @@ def admit(repo, freeze_rel, run_dir):
 def check_study(b, admit_fn, body, episodes, used, ledger_d):
     need(body["identity"] == b.identity, "the run belongs to another revision, freeze, runtime or input set")
     need(body["jobs"] == b.jobs and body["workers"] == b.freeze["workers"], "the run's jobs or workers differ from the freeze")
+    import scorer as SC
     plan_fn = resolve(b.context, "plan")
-    plans = {nm: {k: tuple(v) for k, v in plan_fn(b.context, nm).items()} for nm in b.jobs}
+    full = {nm: plan_fn(b.context, nm) for nm in b.jobs}
+    plans = {nm: {k: (v[0], v[1]) for k, v in p.items()} for nm, p in full.items()}
     calls = L.check(ledger_d, body["run_id"], plans)
     for nm in b.jobs:
         rec = loads(episodes[nm][0])
         need(rec.get("seeds") == {k: s for k, (s, _) in sorted(plans[nm].items())}, f"{nm}: record seeds differ from the plan")
         need(used[nm] == sha(jbytes(rec.get("seeds"))), f"{nm}: seeds differ from the confirmed ones")
         need(rec.get("draws") == calls[nm], f"{nm}: record's draws differ from the ledger")
+        ev = rec.get("evidence")
+        need(isinstance(ev, dict) and ev.get("roles") == {k: v[2] for k, v in sorted(full[nm].items())},
+             f"{nm}: record's row roles differ from the plan")
+        try:
+            SC.score_episode(rec, episodes[nm][1], ledger_d)
+        except (SC.Mismatch, KeyError, ValueError) as ex:
+            need(False, f"{nm}: independent scorer: {ex}")
     return admit_fn(b, episodes)
 
 
 def draws(ep, plan):
-    """The job's sampler-call ledger. plan: {key: (seed, rows)}, from the study's frozen plan entry."""
-    return L.Draws(ep.context["ledger"], ep.run_id, ep.name, {k: tuple(v) for k, v in plan.items()})
+    """The job's sampler-call ledger and row archive. plan: {key: (seed, rows, role)}, from the study's frozen plan.
+    -> evidence.Rows; draw only through it."""
+    import evidence as EV
+    dr = L.Draws(ep.context["ledger"], ep.run_id, ep.name, {k: (v[0], v[1]) for k, v in plan.items()})
+    return EV.Rows(dr, {k: v[2] for k, v in plan.items()})
 
 
 def make_freeze(repo, code_head, files, *, training, seeds, reserved_seeds, episodes, workers, entry, import_roots,

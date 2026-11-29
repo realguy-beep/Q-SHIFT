@@ -27,7 +27,8 @@ import envcheck as E  # noqa: E402
 COPY = {"outputs/qshift_v11_p0_hotfix/lifecycle11p0.py": OUT / "qshift_v11_p0_hotfix/lifecycle11p0.py",
         "outputs/qshift_decoder_bank_v11/strict.py": OUT / "qshift_decoder_bank_v11/strict.py",
         "outputs/qshift_decoder_bank_v8/runkit.py": OUT / "qshift_decoder_bank_v8/runkit.py",
-        **{f"outputs/qshift_p1_launcher/{n}": PKG / n for n in ("envcheck.py", "ledger.py", "study_p1.py", "launch_p1.py")},
+        **{f"outputs/qshift_p1_launcher/{n}": PKG / n
+           for n in ("envcheck.py", "ledger.py", "evidence.py", "scorer.py", "study_p1.py", "launch_p1.py")},
         "outputs/qshift_p1_launcher/tests/fake_study.py": PKG / "tests/fake_study.py"}
 ROOTS = ["outputs/qshift_p1_launcher", "outputs/qshift_p1_launcher/tests", "outputs/qshift_v11_p0_hotfix",
          "outputs/qshift_decoder_bank_v11", "outputs/qshift_decoder_bank_v8"]
@@ -48,7 +49,8 @@ def build_repo(base, entry=None, fixed=("bank:A", "bank:B"), learned="stop_run",
     for rel, src in COPY.items():
         (repo / rel).parent.mkdir(parents=True, exist_ok=True)
         (repo / rel).write_bytes(src.read_bytes())
-    keys = [f"fake:{s}:e{e}:b{t}" for s, n in {"AA": 2, "BB": 1}.items() for e in range(n) for t in range(3)]
+    keys = [f"fake:{s}:e{e}:b{t}:{p}" for s, n in {"AA": 2, "BB": 1}.items() for e in range(n) for t in range(3)
+            for p in ("det", "lab", "eval")]
     (repo / T / "fake_seeds.json").write_text(json.dumps(
         {"seeds": {k: 1000 + i for i, k in enumerate(keys)}, "screened": {T + "fake_reserved.json": {"values": 2}}}))
     (repo / T / "fake_reserved.json").write_text(json.dumps({"seeds": {"x": 11, "y": 12}}))
@@ -110,7 +112,13 @@ class LauncherTests(Base):
         self.assertEqual(p.returncode, 0, p.stderr[-2000:])
         self.assertEqual(json.loads(dest.read_text())["n"], 3)
         d = ledger_of(repo)
-        self.assertEqual(len(list((d / "seeds").iterdir())), 18)
+        self.assertEqual(len(list((d / "seeds").iterdir())), 54)
+        sc = self.tmp / "score.json"
+        p = subprocess.run(PY + [str(PKG / "scorer.py"), str(run), str(d), str(sc)], capture_output=True, text=True)
+        self.assertEqual(p.returncode, 0, sc.read_text() if sc.exists() else p.stderr)
+        tot = json.loads(sc.read_text())["episodes"]
+        self.assertEqual(set(tot), {"AA_e0", "AA_e1", "BB_e0"})
+        self.assertTrue(all(v["A"] < v["Z"] for v in tot.values()), tot)
         self.assertEqual(json.loads((d / "BOUND.json").read_text())["run_id"], json.loads((run / "RUN.json").read_text())["run_id"])
         # admission fails once a sampler call is missing from the ledger, or an extra one appears
         done = sorted((d / "seeds").glob("*.done"))[0]
@@ -235,10 +243,71 @@ class LedgerTests(Base):
 
     def test_12_unplanned_key_never_reaches_the_sampler(self):
         _, d, out = self._failed("fake_study:job_unplanned")
-        self.assertIn("b99 is not planned", out)
+        self.assertIn("b99:det is not planned", out)
+        self.assertFalse(any("b99" in p.read_text() for p in (d / "seeds").glob("*.intent")))
+
+    def test_13_recorded_errors_must_match_the_recount(self):
+        """The record claims one error more than the predictions and labels give: never published as succeeded."""
+        _, d, out = self._failed("fake_study:job_tamper")
+        self.assertIn("independent scorer", out)
+
+    def test_14_every_arm_on_every_evaluation_partition(self):
+        _, d, out = self._failed("fake_study:job_skip_arm")
+        self.assertIn("arms predicted", out)
 
 
 class UnitTests(Base):
+    def test_rows_and_scorer(self):
+        """Role rules, label withholding, and the scorer catching changed rows, predictions or counts."""
+        import io as _io
+        import zipfile
+        import evidence as EV
+        import ledger as L
+        import numpy as np
+        import scorer as SC
+        d = self.tmp / "L"
+        L.claim(d, {})
+        L.bind(d, "r")
+        plan = {"k:det": (1, 4), "k:lab": (2, 3), "k:eval": (3, 5)}
+        rows = EV.Rows(L.Draws(d, "r", "J", plan), {"k:det": "detector_only", "k:lab": "calibration", "k:eval": "evaluation"})
+        rng = np.random.default_rng(0)
+        with self.assertRaises(Exception):
+            rows.evaluation("k:det", lambda s, n: (rng.random((n, 3)) < .5, rng.random(n) < .5))
+        rows.detectors("k:det", lambda s, n: rng.random((n, 3)) < .5)
+        rows.labelled("k:lab", lambda s, n: (rng.random((n, 3)) < .5, rng.random(n) < .5))
+        x = rows.evaluation("k:eval", lambda s, n: (rng.random((n, 3)) < .5, rng.random(n) < .5))
+        self.assertIsInstance(x, np.ndarray)
+        self.assertEqual(x.shape, (5, 3))
+        rows.predict("k:eval", "A", x[:, 0])
+        with self.assertRaises(Exception):
+            rows.predict("k:eval", "A", x[:, 0])
+        with self.assertRaises(Exception):
+            rows.predict("k:eval", "B", np.zeros(4, bool))
+        with self.assertRaises(Exception):
+            rows.finish(["A", "B"])
+        rows.predict("k:eval", "B", np.zeros(5, bool))
+        raw, meta = rows.finish(["A", "B"])
+        rec = {"evidence": meta, "draws": rows.draws.done, "seeds": rows.draws.finish()}
+        self.assertEqual(set(SC.score_episode(rec, raw, d)), {"A", "B"})
+        bad = json.loads(json.dumps(rec))
+        bad["evidence"]["errors"]["k:eval"]["A"] += 1
+        with self.assertRaises(SC.Mismatch):
+            SC.score_episode(bad, raw, d)
+        z = np.load(_io.BytesIO(raw))
+        for member in ("evaluation_lab/k:eval", "prediction/k:eval/B", "detector_only/k:det", "calibration_lab/k:lab"):
+            for bit in (0x80, 0x01):          # a data bit (first row element) and a padding bit
+                m = {n: z[n].copy() for n in z.files}
+                m[member].reshape(-1)[0] ^= bit
+                buf = _io.BytesIO()
+                np.savez(buf, **m)
+                with self.subTest(member=member, bit=bit), self.assertRaises(SC.Mismatch):
+                    SC.score_episode(rec, buf.getvalue(), d)
+        buf = _io.BytesIO(raw)
+        with zipfile.ZipFile(buf, "a") as zz:
+            zz.writestr("extra.npy", zz.read("prediction/k:eval/B.npy"))
+        with self.assertRaises(SC.Mismatch):
+            SC.score_episode(rec, buf.getvalue(), d)
+
     def test_ledger_claim_and_draws(self):
         import ledger as L
         import numpy as np
