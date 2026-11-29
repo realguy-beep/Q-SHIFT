@@ -11,3 +11,5 @@
 | 5. Pushing | **not decided.** The plan made no recommendation, so nothing is pushed. G1 needs FB2's branch on GitHub for Codex. |
 
 What this approval does not cover, since each needs its own approval: pushing, the CONF1 protocol (G3), opening HELD (G4), the build (G5) and the run (G6). HELD stays closed.
+
+**2026-11-29, later.** The owner wrote "Push FB2 for review". `claude/qshift-fb2-protocol` was pushed at `1a6dcc6c2`, checked with `git ls-remote`. It carries its unpushed ancestors: ADAPT1, ADAPT2, ADAPT3 and FB1, 24 commits in all. No PR was opened. This branch (`claude/qshift-conf1-plan`) is not pushed.
