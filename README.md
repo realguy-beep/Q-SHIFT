@@ -51,6 +51,22 @@ python dashboard\run_local.py
 
 Open `http://127.0.0.1:8765`. The server is configured for local use. CUDA readiness is based on PyTorch's CUDA availability; GPU telemetry is a separate reading. Without a CUDA-enabled PyTorch installation, supported training runs use CPU.
 
+## Quick start: decoder showcase
+
+The fastest way to see Q-SHIFT working is the decoder showcase. After installing the requirements above and starting the dashboard, open `http://127.0.0.1:8765/showcase` (or use **Decoder showcase** in the console sidebar).
+
+1. Pick a setting, a burst strength and a shot count.
+2. Press **Run live demo**. A 10,000-shot run takes about 20 seconds on a 16-core CPU.
+3. The same simulated shots are decoded three ways: standard PyMatching, correlation-tuned PyMatching and hypergraph BP+OSD. Fewer logical errors is better.
+
+The page also shows the frozen published result for each setting (200,016 shots per burst strength). Live runs use fresh random seeds and are labelled **DEMO**. They are not research evidence. The page states the limits: the bursts are a synthetic model, there are no hardware results, and at distance 7 no tested correlation-aware decoder beat matching. Details are in [dashboard/DASHBOARD_README.md](dashboard/DASHBOARD_README.md).
+
+To check the installation:
+
+```powershell
+python -m unittest dashboard.tests.test_showcase -v
+```
+
 ## Tests and bounded diagnostics
 
 For the engineering-only core integration without Stim sampling:
