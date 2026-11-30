@@ -1,0 +1,27 @@
+{
+ "note": "from the three fidelity episodes (DB6 BB_e0, U_e0 on DB6 seeds; FB1 RX_e1 on FB1 seeds), run three at a time. FB1's fidelity ran two at a time (mean 2,893 s; estimate 9.6 h at 6 workers) and FB1's 72-episode run took 12.5 h at 6 workers, so concurrency inflates per-episode time; FB2's run uses the same code path and worker count as FB1's, so 12-13 h is expected",
+ "episodes": {
+  "BB_e0": {
+   "seconds": 4318.0,
+   "control_s": 215.5,
+   "decode_s": 4101.7
+  },
+  "RX_e1": {
+   "seconds": 5089.1,
+   "control_s": 834.9,
+   "decode_s": 4253.2
+  },
+  "U_e0": {
+   "seconds": 6183.2,
+   "control_s": 611.9,
+   "decode_s": 5569.7
+  }
+ },
+ "mean_seconds": 5197,
+ "estimate_hours_from_this_mean": {
+  "4": 26.0,
+  "6": 17.3,
+  "8": 13.0
+ },
+ "fb1_actual_hours_6_workers": 12.5
+}
