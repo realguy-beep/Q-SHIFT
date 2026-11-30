@@ -109,5 +109,24 @@ class ApiTests(unittest.TestCase):
             A.demo_runner = keep
 
 
+
+class FrozenHashTests(unittest.TestCase):
+    def test_line_endings_only(self):
+        """The prepared protocol check accepts the same content with LF or CRLF endings, and nothing else."""
+        import hashlib
+        import tempfile
+
+        from structured_training import matches_frozen_hash
+        CR, LF = bytes([13]), bytes([10])
+        crlf = (CR + LF).join([b"{", b' "a": 1', b"}", b""])
+        expected = hashlib.sha256(crlf).hexdigest()
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "x.json"
+            for body, ok in ((crlf, True), (crlf.replace(CR + LF, LF), True), (LF.join([b"{", b' "a": 2', b"}", b""]), False)):
+                f.write_bytes(body)
+                with self.subTest(body=body):
+                    self.assertEqual(matches_frozen_hash(f, expected), ok)
+
+
 if __name__ == "__main__":
     unittest.main()

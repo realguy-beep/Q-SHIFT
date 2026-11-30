@@ -332,13 +332,22 @@ def make_scale_inventory(total_unique_shots: int, batch_size: int = 256,
     return result
 
 
+def matches_frozen_hash(path: Path, expected: str) -> bool:
+    """The prepared protocol files were hashed with Windows (CRLF) line endings, but the repository stores them with
+    LF endings (.gitattributes), so a fresh checkout has the same content in different bytes. Accept the bytes as
+    checked out, or the same content with CRLF endings; any other change still fails."""
+    raw = path.read_bytes()
+    crlf = raw.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+    return expected in (hashlib.sha256(raw).hexdigest(), hashlib.sha256(crlf).hexdigest())
+
+
 def load_prepared_freeze() -> tuple[dict, dict]:
     config = json.loads(PROTOCOL_CONFIG.read_text(encoding="utf-8"))
     inventory = json.loads(PROTOCOL_INVENTORY.read_text(encoding="utf-8"))
     frozen = json.loads(PROTOCOL_FREEZE.read_text(encoding="utf-8"))
     for path in (PROTOCOL_CONFIG, PROTOCOL_INVENTORY):
         expected = frozen["sha256"][path.name]
-        if sha256_file(path) != expected:
+        if not matches_frozen_hash(path, expected):
             raise RuntimeError(f"Prepared protocol integrity check failed: {path.name}")
     if not inventory.get("passed"):
         raise RuntimeError("Prepared 100K seed inventory did not pass its historical collision screen.")
