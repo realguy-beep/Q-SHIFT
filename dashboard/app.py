@@ -22,6 +22,7 @@ from configuration import DEFAULT_CONFIG, PRESETS, needs_confirmation, validate_
 from manager import WorkerManager, RUNS_DIR
 from seed_protocol import screen_plan, seed_plan
 from telemetry import device_snapshot
+import showcase
 
 HERE = Path(__file__).resolve().parent
 STATIC = HERE / "static"
@@ -30,6 +31,7 @@ STATIC = HERE / "static"
 AUTONOMOUS_RUN_DIR = HERE.parent / "outputs" / "neural_decoder_diagnostic" / "autonomous_development" / "run"
 AUTONOMOUS_TOTAL_JOBS = 50
 manager = WorkerManager()
+demo_runner = showcase.DemoRunner()
 security_logger = logging.getLogger("qshift.security")
 app = FastAPI(title="Q-SHIFT Training Console", version="0.1.0", docs_url=None, redoc_url=None)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
@@ -43,6 +45,12 @@ class StartRequest(BaseModel):
 
 class ControlRequest(BaseModel):
     action: str
+
+
+class ShowcaseRequest(BaseModel):
+    preset: str = "main"
+    q: float = 0.02
+    shots: int = showcase.DEFAULT_SHOTS
 
 
 _AUTONOMOUS_MODEL_LABELS = {
@@ -359,6 +367,37 @@ async def home():
     return FileResponse(STATIC / "index.html")
 
 
+@app.get("/showcase")
+async def showcase_page():
+    return FileResponse(STATIC / "showcase.html", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/api/showcase")
+async def showcase_info():
+    """Presets, the frozen studies' published results, and this session's demo runs. Samples nothing."""
+    return {"presets": {k: {key: v[key] for key in ("label", "family", "p", "source")}
+                        for k, v in showcase.PRESETS.items()},
+            "arms": showcase.ARM_LABELS, "qs": list(showcase.QS), "max_shots": showcase.MAX_SHOTS,
+            "default_shots": showcase.DEFAULT_SHOTS,
+            "published": {k: showcase.published(k) for k in showcase.PRESETS}, **demo_runner.snapshot()}
+
+
+@app.post("/api/showcase/run", status_code=202)
+async def showcase_run(request: ShowcaseRequest):
+    """Start one bounded DEMO run (fresh random seed; not research evidence)."""
+    try:
+        return demo_runner.start(request.preset, request.q, request.shots)
+    except ValueError as ex:
+        raise HTTPException(status_code=400, detail=str(ex)) from None
+    except RuntimeError as ex:
+        raise HTTPException(status_code=409, detail=str(ex)) from None
+
+
+@app.get("/api/showcase/status")
+async def showcase_status():
+    return demo_runner.snapshot()
+
+
 @app.get("/api/health")
 async def health():
     return {"status": "ok", "service": "qshift-local-dashboard", "telemetry": device_snapshot(),
@@ -390,6 +429,18 @@ async def get_run(run_id: str):
     if not run:
         raise HTTPException(status_code=404, detail="Run not found.")
     return {"run": attach_execution_identity(run), "metrics": storage.get_metrics(run_id, limit=2000)}
+
+
+@app.get("/api/runs/{run_id}/progress")
+async def get_run_progress(run_id: str):
+    """Small persisted snapshot for polling and WebSocket recovery."""
+    run = storage.get_run(run_id)
+    if not run:
+        raise HTTPException(status_code=404, detail="Run not found.")
+    state = run.get("state") or {}
+    return {"run_id": run_id, "status": run["status"], "updated_at": run["updated_at"],
+            "progress": state.get("progress"), "summary": state.get("summary"),
+            "error": run.get("error"), "worker_pid": run.get("worker_pid")}
 
 
 @app.post("/api/runs", status_code=201)
@@ -493,13 +544,18 @@ async def websocket_run(websocket: WebSocket, run_id: str):
         _log_rejected_request("WebSocket", host, websocket)
         await websocket.close(code=1008, reason="localhost only")
         return
-    run = storage.get_run(run_id)
-    if not run:
+    if not storage.get_run(run_id):
         await websocket.close(code=1008, reason="unknown run")
         return
     await websocket.accept()
     q = manager.subscribe(run_id)
     try:
+        # Subscribe before taking the durable snapshot. An event racing this
+        # read is then represented by the snapshot, the queue, or both.
+        run = storage.get_run(run_id)
+        if not run:
+            await websocket.close(code=1008, reason="unknown run")
+            return
         await websocket.send_json({"type": "snapshot", "run": run,
                                    "metrics": storage.get_metrics(run_id, limit=2000)})
         while True:

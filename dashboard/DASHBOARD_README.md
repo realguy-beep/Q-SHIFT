@@ -19,6 +19,20 @@ Open `http://127.0.0.1:8765`. The service binds only to loopback. `Auto` selects
 
 The repository environment used for the smoke test had Python 3.12.10, Stim 1.16.0, PyMatching 2.4.0, PyTorch 2.15.0+cpu, FastAPI 0.162.0 and Uvicorn 0.54.0. The initial CUDA 12.8 PyTorch download timed out after about 0.5 GB of a 2.75 GB wheel; a longer-timeout retry was canceled after six minutes without completion. CUDA training is therefore not verified in this run.
 
+## Decoder showcase
+
+Open `http://127.0.0.1:8765/showcase` (or **Decoder showcase** in the sidebar). It shows the frozen distance-5
+correlated-noise result and lets a visitor run a live demo of it. The same simulated shots are decoded by standard
+PyMatching, the tuned correlated PyMatching comparator, and hypergraph BP+OSD. All settings are copied from the frozen
+studies in `outputs/qshift_scalable_decoder_eval_d5_phase2_v1/` and `outputs/qshift_d5_robustness_v1/`; nothing is
+tuned.
+
+- **Published result:** the studies' 200,016-shot-per-setting counts, shown without sampling. `dashboard/tests/test_showcase.py`
+  checks them against the saved `paired_roots.csv` tables.
+- **Live demo:** 2,000–20,000 fresh shots with a new random seed, one run at a time, decoded with BP+OSD spread over
+  worker processes. A 10,000-shot run takes about 20 seconds on the development machine (16 logical cores, up to 8 decoding workers). Demo runs are kept in memory only,
+  are labelled DEMO, and are never research evidence; they read no seed file and no sealed material.
+
 ## Controls and resource safeguards
 
 - The selected smoke preset generates 8,000 train, 1,000 validation and 1,000 held-out test shots (10,000 total).
