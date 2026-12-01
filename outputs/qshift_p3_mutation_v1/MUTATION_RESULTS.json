@@ -1,0 +1,515 @@
+{
+ "package": "outputs/qshift_p3_runner",
+ "python": "3.12.10",
+ "label": "Claude's own check, not independent",
+ "baseline": {
+  "tests": 16,
+  "exit_code": 0,
+  "seconds": 1798,
+  "tail": [
+   "Ran 16 tests in 1796.652s",
+   "OK"
+  ]
+ },
+ "mode": "selected tests",
+ "mutants": 30,
+ "killed": 18,
+ "survived": [
+  "worker_plan_digest",
+  "broker_manifest_plan",
+  "evidence_bound_plan",
+  "record_plan_digest",
+  "brokers_equal_jobs",
+  "broker_run_holds_attempt",
+  "broker_guard_open",
+  "broker_in_guard_job",
+  "view_not_a_copy",
+  "prediction_not_copied",
+  "entry_hash_after_import",
+  "run_admission_scores"
+ ],
+ "results": [
+  {
+   "id": "broker_replans",
+   "finding": "B1",
+   "file": "broker.py",
+   "tests": [
+    "test_14_broker_draws_only_the_bound_plan"
+   ],
+   "result": "killed",
+   "seconds": 290,
+   "tail": [
+    "FAIL: test_14_broker_draws_only_the_bound_plan (tests.test_runner.BoundPlanTests.test_14_broker_draws_only_the_bound_plan)",
+    "AssertionError: 1 != 0 : {\"bound\": null, \"detail\": null, \"exit_code\": 1, \"limits\": {\"disk\": 209715200, \"free\": 1073741824, \"memory\": 6442450944, \"poll\": 0.25, \"seconds\": 1200}, \"peak_disk\": 61353, \"peak_job_memory\": 2721722368, \"processes\": 45, \"processes_remaining\": 0, \"schema\": \"qshift-p2-guard-1\", \"seconds\": 266.906, \"state\": \"nonzero_exit\"}",
+    "strict.Invalid: ledger: intent for AA_e0 b00:det",
+    "Ran 1 test in 289.561s",
+    "FAILED (failures=1)"
+   ]
+  },
+  {
+   "id": "attempt_plan_digest",
+   "finding": "B1",
+   "file": "ledger2.py",
+   "tests": [
+    "test_bound_plan_and_one_broker_per_episode",
+    "test_14_broker_draws_only_the_bound_plan"
+   ],
+   "result": "killed",
+   "seconds": 335,
+   "tail": [
+    "FAIL: test_bound_plan_and_one_broker_per_episode (tests.test_runner.UnitTests.test_bound_plan_and_one_broker_per_episode)",
+    "AssertionError: Exception not raised",
+    "Ran 2 tests in 334.438s",
+    "FAILED (failures=1)"
+   ]
+  },
+  {
+   "id": "worker_plan_digest",
+   "finding": "B1",
+   "file": "study_p2.py",
+   "tests": [
+    "test_bound_plan_and_one_broker_per_episode",
+    "test_14_broker_draws_only_the_bound_plan"
+   ],
+   "result": "survived",
+   "seconds": 342,
+   "tail": [
+    "Ran 2 tests in 341.516s",
+    "OK"
+   ]
+  },
+  {
+   "id": "broker_manifest_plan",
+   "finding": "B1",
+   "file": "study_p2.py",
+   "tests": [
+    "test_14_broker_draws_only_the_bound_plan"
+   ],
+   "result": "survived",
+   "seconds": 343,
+   "tail": [
+    "Ran 1 test in 342.077s",
+    "OK"
+   ]
+  },
+  {
+   "id": "evidence_bound_plan",
+   "finding": "B1",
+   "file": "study_p2.py",
+   "tests": [
+    "test_01_success_admission_and_scores",
+    "test_14_broker_draws_only_the_bound_plan"
+   ],
+   "result": "survived",
+   "seconds": 776,
+   "tail": [
+    "Ran 2 tests in 775.131s",
+    "OK"
+   ]
+  },
+  {
+   "id": "record_plan_digest",
+   "finding": "B1",
+   "file": "study_p2.py",
+   "tests": [
+    "test_01_success_admission_and_scores",
+    "test_scorer_catches_equal_count_and_archive_edits"
+   ],
+   "result": "survived",
+   "seconds": 432,
+   "tail": [
+    "Ran 2 tests in 431.053s",
+    "OK"
+   ]
+  },
+  {
+   "id": "plan_deterministic",
+   "finding": "B1",
+   "file": "study_p2.py",
+   "tests": [
+    "test_05_plan_must_use_the_book_exactly_once"
+   ],
+   "result": "killed",
+   "seconds": 499,
+   "tail": [
+    "FAIL: test_05_plan_must_use_the_book_exactly_once (tests.test_runner.DrawTests.test_05_plan_must_use_the_book_exactly_once) [plan_flaky]",
+    "AssertionError: 0 == 0",
+    "Ran 1 test in 498.722s",
+    "FAILED (failures=1)"
+   ]
+  },
+  {
+   "id": "one_broker_per_episode",
+   "finding": "B1",
+   "file": "ledger2.py",
+   "tests": [
+    "test_bound_plan_and_one_broker_per_episode"
+   ],
+   "result": "killed",
+   "seconds": 1,
+   "tail": [
+    "FAIL: test_bound_plan_and_one_broker_per_episode (tests.test_runner.UnitTests.test_bound_plan_and_one_broker_per_episode)",
+    "AssertionError: AttemptRefused not raised",
+    "Ran 1 test in 0.089s",
+    "FAILED (failures=1)"
+   ]
+  },
+  {
+   "id": "brokers_equal_jobs",
+   "finding": "B1",
+   "file": "ledger2.py",
+   "tests": [
+    "test_bound_plan_and_one_broker_per_episode",
+    "test_01_success_admission_and_scores"
+   ],
+   "result": "survived",
+   "seconds": 443,
+   "tail": [
+    "Ran 2 tests in 441.899s",
+    "OK"
+   ]
+  },
+  {
+   "id": "broker_run_holds_attempt",
+   "finding": "B1",
+   "file": "broker.py",
+   "tests": [
+    "test_bound_plan_and_one_broker_per_episode",
+    "test_broker_protocol"
+   ],
+   "result": "survived",
+   "seconds": 1,
+   "tail": [
+    "Ran 2 tests in 0.191s",
+    "OK"
+   ]
+  },
+  {
+   "id": "broker_guard_open",
+   "finding": "B1",
+   "file": "broker.py",
+   "tests": [
+    "test_bound_plan_and_one_broker_per_episode",
+    "test_broker_protocol"
+   ],
+   "result": "survived",
+   "seconds": 1,
+   "tail": [
+    "Ran 2 tests in 0.174s",
+    "OK"
+   ]
+  },
+  {
+   "id": "broker_in_guard_job",
+   "finding": "B1",
+   "file": "broker.py",
+   "tests": [
+    "test_bound_plan_and_one_broker_per_episode",
+    "test_broker_protocol"
+   ],
+   "result": "survived",
+   "seconds": 1,
+   "tail": [
+    "Ran 2 tests in 0.173s",
+    "OK"
+   ]
+  },
+  {
+   "id": "view_ignores_lags",
+   "finding": "B2",
+   "file": "study_p2.py",
+   "tests": [
+    "test_view_visibility",
+    "test_step_sees_nothing_outside_its_lags",
+    "test_08_current_block_calibration_is_not_visible"
+   ],
+   "result": "killed",
+   "seconds": 295,
+   "tail": [
+    "FAIL: test_view_visibility (tests.test_runner.UnitTests.test_view_visibility)",
+    "AssertionError: Lists differ: ['c0', 'c1', 'd0'] != ['c0', 'd0']",
+    "FAIL: test_step_sees_nothing_outside_its_lags (tests.test_runner.UnitTests.test_step_sees_nothing_outside_its_lags) (t=0)",
+    "AssertionError: Lists differ: [{'bl[54 chars]h': '672b68e2d5fbbb164facf7dcbbb141693e58463d0[22 chars]d'}}] != [{'bl[54 chars]h': 'ec1a1740315dcc7b514430608897d51fe8b6e299a[22 chars]7'}}]",
+    "FAIL: test_step_sees_nothing_outside_its_lags (tests.test_runner.UnitTests.test_step_sees_nothing_outside_its_lags) (t=1)",
+    "AssertionError: Lists differ: [{'bl[186 chars]h': 'eddfacfac58551a7cb7372a6be0ade83b2151f032[22 chars]5'}}] != [{'bl[186 chars]h': 'b9b7e26083e6e4678f059bc266512b0a859c03d99[22 chars]4'}}]",
+    "FAIL: test_step_sees_nothing_outside_its_lags (tests.test_runner.UnitTests.test_step_sees_nothing_outside_its_lags) (t=2)",
+    "AssertionError: Lists differ: [{'bl[318 chars]h': '0b8756ae2b337d98d6eac2ccb27fb69c964503c89[22 chars]b'}}] != [{'bl[318 chars]h': '3d813613a554265971b0fa936e9cf05d07ff8ffaa[22 chars]d'}}]"
+   ]
+  },
+  {
+   "id": "view_writeable",
+   "finding": "B2",
+   "file": "study_p2.py",
+   "tests": [
+    "test_view_visibility",
+    "test_step_sees_nothing_outside_its_lags"
+   ],
+   "result": "killed",
+   "seconds": 1,
+   "tail": [
+    "FAIL: test_view_visibility (tests.test_runner.UnitTests.test_view_visibility)",
+    "AssertionError: True is not false",
+    "Ran 2 tests in 0.337s",
+    "FAILED (failures=1)"
+   ]
+  },
+  {
+   "id": "view_not_a_copy",
+   "finding": "B2",
+   "file": "study_p2.py",
+   "tests": [
+    "test_view_visibility",
+    "test_step_sees_nothing_outside_its_lags"
+   ],
+   "result": "survived",
+   "seconds": 1,
+   "tail": [
+    "Ran 2 tests in 0.343s",
+    "OK"
+   ]
+  },
+  {
+   "id": "eval_listed_first",
+   "finding": "B2",
+   "file": "study_p2.py",
+   "tests": [
+    "test_05_plan_must_use_the_book_exactly_once"
+   ],
+   "result": "killed",
+   "seconds": 338,
+   "tail": [
+    "FAIL: test_05_plan_must_use_the_book_exactly_once (tests.test_runner.DrawTests.test_05_plan_must_use_the_book_exactly_once) [plan_eval_first]",
+    "AssertionError: 'comes before its other partitions' not found in '{\"bound\": null, \"detail\": null, \"exit_code\": 1, \"limits\": {\"disk\": 209715200, \"free\": 1073741824, \"memory\": 6442450944, \"poll\": 0.25, \"seconds\": 1200}, \"peak_disk\": 9217, \"peak_job_memory\": 2723065856, \"processes\": 31, \"processes_remaining\": 0, \"schema\": \"qshift-p2-guard-1\", \"seconds\": 118.265, \"state\": \"nonzero_exit\"}\\nconcurrent.futures.process._RemoteTraceback: \\n\"\"\"\\nTraceback (most recent call last):\\n  File \"<home>\\\\AppData\\\\Local\\\\Programs\\\\Python\\\\Python312\\\\Lib\\\\concurrent\\\\futures\\\\process.py\", line 264, in _process_wo ...",
+    "Ran 1 test in 337.344s",
+    "FAILED (failures=1)"
+   ]
+  },
+  {
+   "id": "view_evaluation_refusal",
+   "finding": "B2",
+   "file": "study_p2.py",
+   "tests": [
+    "test_view_visibility",
+    "test_09_evaluation_partitions_are_not_available"
+   ],
+   "result": "killed",
+   "seconds": 141,
+   "tail": [
+    "FAIL: test_view_visibility (tests.test_runner.UnitTests.test_view_visibility)",
+    "strict.Invalid: step 1: e0 (block 1, evaluation) is not visible yet",
+    "AssertionError: \"not available\" does not match \"step 1: e0 (block 1, evaluation) is not visible yet\"",
+    "FAIL: test_09_evaluation_partitions_are_not_available (tests.test_runner.ControllerTests.test_09_evaluation_partitions_are_not_available)",
+    "AssertionError: 'b00:eval is not available to the controller' not found in '{\"bound\": null, \"detail\": null, \"exit_code\": 1, \"limits\": {\"disk\": 209715200, \"free\": 1073741824, \"memory\": 6442450944, \"poll\": 0.25, \"seconds\": 1200}, \"peak_disk\": 12008, \"peak_job_memory\": 2722299904, \"processes\": 31, \"processes_remaining\": 0, \"schema\": \"qshift-p2-guard-1\", \"seconds\": 115.109, \"state\": \"nonzero_exit\"}\\nconcurrent.futures.process._RemoteTraceback: \\n\"\"\"\\nTraceback (most recent call last):\\n  File \"<home>\\\\AppData\\\\Local\\\\Programs\\\\Python\\\\Python312\\\\Lib\\\\concurrent\\\\futures\\\\process.py\", line 264, in  ...",
+    "Ran 2 tests in 140.016s",
+    "FAILED (failures=2)"
+   ]
+  },
+  {
+   "id": "view_labels_calibration_only",
+   "finding": "B2",
+   "file": "study_p2.py",
+   "tests": [
+    "test_view_visibility"
+   ],
+   "result": "killed",
+   "seconds": 1,
+   "tail": [
+    "ERROR: test_view_visibility (tests.test_runner.UnitTests.test_view_visibility)",
+    "Ran 1 test in 0.269s",
+    "FAILED (errors=1)"
+   ]
+  },
+  {
+   "id": "decoders_share_rows",
+   "finding": "B3",
+   "file": "study_p2.py",
+   "tests": [
+    "test_15_each_decoder_gets_pristine_rows",
+    "test_each_decoder_call_gets_pristine_rows"
+   ],
+   "result": "killed",
+   "seconds": 293,
+   "tail": [
+    "FAIL: test_15_each_decoder_gets_pristine_rows (tests.test_runner.BoundPlanTests.test_15_each_decoder_gets_pristine_rows)",
+    "AssertionError: False is not true : ('AA_e0', 'prediction/b00:eval/Z')",
+    "FAIL: test_each_decoder_call_gets_pristine_rows (tests.test_runner.UnitTests.test_each_decoder_call_gets_pristine_rows)",
+    "AssertionError: False is not true",
+    "Ran 2 tests in 292.622s",
+    "FAILED (failures=2)"
+   ]
+  },
+  {
+   "id": "prediction_not_copied",
+   "finding": "B3",
+   "file": "study_p2.py",
+   "tests": [
+    "test_15_each_decoder_gets_pristine_rows",
+    "test_each_decoder_call_gets_pristine_rows"
+   ],
+   "result": "survived",
+   "seconds": 261,
+   "tail": [
+    "Ran 2 tests in 260.010s",
+    "OK"
+   ]
+  },
+  {
+   "id": "p1_intents_not_screened",
+   "finding": "P1-03",
+   "file": "ledger2.py",
+   "tests": [
+    "test_claim_screens_p1_intents",
+    "test_07_seed_spent_by_another_inventory"
+   ],
+   "result": "killed",
+   "seconds": 214,
+   "tail": [
+    "FAIL: test_claim_screens_p1_intents (tests.test_runner.UnitTests.test_claim_screens_p1_intents)",
+    "AssertionError: AttemptRefused not raised",
+    "Ran 2 tests in 213.221s",
+    "FAILED (failures=1)"
+   ]
+  },
+  {
+   "id": "launch_guard_after_study_code",
+   "finding": "P1-05",
+   "file": "study_p2.py",
+   "tests": [
+    "test_02_inner_commands_refuse_without_the_guard"
+   ],
+   "result": "killed",
+   "seconds": 41,
+   "tail": [
+    "FAIL: test_02_inner_commands_refuse_without_the_guard (tests.test_runner.RunTests.test_02_inner_commands_refuse_without_the_guard)",
+    "AssertionError: True is not false : study code ran before the guard check",
+    "Ran 1 test in 41.026s",
+    "FAILED (failures=1)"
+   ]
+  },
+  {
+   "id": "admit_guard_after_study_code",
+   "finding": "P1-05",
+   "file": "study_p2.py",
+   "tests": [
+    "test_02_inner_commands_refuse_without_the_guard"
+   ],
+   "result": "killed",
+   "seconds": 38,
+   "tail": [
+    "FAIL: test_02_inner_commands_refuse_without_the_guard (tests.test_runner.RunTests.test_02_inner_commands_refuse_without_the_guard)",
+    "AssertionError: True is not false : study code ran before the guard check",
+    "Ran 1 test in 38.055s",
+    "FAILED (failures=1)"
+   ]
+  },
+  {
+   "id": "temp_outside_guard_record",
+   "finding": "P1-05",
+   "file": "guarded2.py",
+   "tests": [
+    "test_01_success_admission_and_scores"
+   ],
+   "result": "killed",
+   "seconds": 237,
+   "tail": [
+    "FAIL: test_01_success_admission_and_scores (tests.test_runner.RunTests.test_01_success_admission_and_scores)",
+    "AssertionError: False is not true",
+    "Ran 1 test in 236.194s",
+    "FAILED (failures=1)"
+   ]
+  },
+  {
+   "id": "entry_hash_after_import",
+   "finding": "P1-06",
+   "file": "study_p2.py",
+   "tests": [
+    "test_source",
+    "test_02_inner_commands_refuse_without_the_guard"
+   ],
+   "result": "survived",
+   "seconds": 14,
+   "tail": [
+    "Ran 2 tests in 14.051s",
+    "OK"
+   ]
+  },
+  {
+   "id": "run_admission_scores",
+   "finding": "P1-02",
+   "file": "study_p2.py",
+   "tests": [
+    "test_01_success_admission_and_scores"
+   ],
+   "result": "survived",
+   "seconds": 236,
+   "tail": [
+    "Ran 1 test in 235.474s",
+    "OK"
+   ]
+  },
+  {
+   "id": "bind_json_ignored",
+   "finding": "P1-10",
+   "file": "guarded2.py",
+   "tests": [
+    "test_01_success_admission_and_scores"
+   ],
+   "result": "killed",
+   "seconds": 213,
+   "tail": [
+    "FAIL: test_01_success_admission_and_scores (tests.test_runner.RunTests.test_01_success_admission_and_scores)",
+    "AssertionError: 0 == 0",
+    "Ran 1 test in 212.155s",
+    "FAILED (failures=1)"
+   ]
+  },
+  {
+   "id": "scorer_prediction_manifest",
+   "finding": "P1-09",
+   "file": "scorer2.py",
+   "tests": [
+    "test_scorer_catches_equal_count_and_archive_edits"
+   ],
+   "result": "killed",
+   "seconds": 1,
+   "tail": [
+    "FAIL: test_scorer_catches_equal_count_and_archive_edits (tests.test_runner.UnitTests.test_scorer_catches_equal_count_and_archive_edits)",
+    "AssertionError: \"prediction digests differ from the manifest\" does not match \"record's prediction digests differ from the broker's\"",
+    "Ran 1 test in 0.165s",
+    "FAILED (failures=1)"
+   ]
+  },
+  {
+   "id": "scorer_label_manifest",
+   "finding": "P1-09",
+   "file": "scorer2.py",
+   "tests": [
+    "test_scorer_catches_equal_count_and_archive_edits"
+   ],
+   "result": "killed",
+   "seconds": 0,
+   "tail": [
+    "FAIL: test_scorer_catches_equal_count_and_archive_edits (tests.test_runner.UnitTests.test_scorer_catches_equal_count_and_archive_edits)",
+    "AssertionError: \"label file differs from the manifest\" does not match \"c: evaluation labels differ from what the sampler returned\"",
+    "Ran 1 test in 0.122s",
+    "FAILED (failures=1)"
+   ]
+  },
+  {
+   "id": "scorer_calls_digest",
+   "finding": "P1-09",
+   "file": "scorer2.py",
+   "tests": [
+    "test_scorer_catches_equal_count_and_archive_edits"
+   ],
+   "result": "killed",
+   "seconds": 0,
+   "tail": [
+    "FAIL: test_scorer_catches_equal_count_and_archive_edits (tests.test_runner.UnitTests.test_scorer_catches_equal_count_and_archive_edits)",
+    "AssertionError: Mismatch not raised",
+    "Ran 1 test in 0.136s",
+    "FAILED (failures=1)"
+   ]
+  }
+ ]
+}

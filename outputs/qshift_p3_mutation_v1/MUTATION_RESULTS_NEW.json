@@ -1,0 +1,180 @@
+{
+ "package": "outputs/qshift_p3_runner",
+ "python": "3.12.10",
+ "label": "Claude's own check, not independent",
+ "baseline": {
+  "tests": 8,
+  "exit_code": 0,
+  "seconds": 14,
+  "tail": [
+   "Ran 8 tests in 13.599s",
+   "OK"
+  ]
+ },
+ "mode": "new survivor tests",
+ "mutants": 10,
+ "killed": 10,
+ "survived": [],
+ "results": [
+  {
+   "id": "evidence_bound_plan",
+   "finding": "B1",
+   "file": "study_p2.py",
+   "tests": [
+    "test_admission_refuses_a_bound_plan_that_is_not_the_frozen_one"
+   ],
+   "result": "killed",
+   "seconds": 1,
+   "tail": [
+    "FAIL: test_admission_refuses_a_bound_plan_that_is_not_the_frozen_one (tests.test_p3_survivors.SurvivorTests.test_admission_refuses_a_bound_plan_that_is_not_the_frozen_one)",
+    "strict.Invalid: ledger: missing or unexpected sampler calls",
+    "AssertionError: \"the bound plan differs from the frozen plan function's\" does not match \"ledger: missing or unexpected sampler calls\"",
+    "Ran 1 test in 0.239s",
+    "FAILED (failures=1)"
+   ]
+  },
+  {
+   "id": "record_plan_digest",
+   "finding": "B1",
+   "file": "study_p2.py",
+   "tests": [
+    "test_admission_refuses_a_record_from_another_plan"
+   ],
+   "result": "killed",
+   "seconds": 1,
+   "tail": [
+    "ERROR: test_admission_refuses_a_record_from_another_plan (tests.test_p3_survivors.SurvivorTests.test_admission_refuses_a_record_from_another_plan)",
+    "Ran 1 test in 0.253s",
+    "FAILED (errors=1)"
+   ]
+  },
+  {
+   "id": "brokers_equal_jobs",
+   "finding": "B1",
+   "file": "ledger2.py",
+   "tests": [
+    "test_ledger_refuses_a_broker_for_no_job"
+   ],
+   "result": "killed",
+   "seconds": 0,
+   "tail": [
+    "FAIL: test_ledger_refuses_a_broker_for_no_job (tests.test_p3_survivors.SurvivorTests.test_ledger_refuses_a_broker_for_no_job)",
+    "AssertionError: Invalid not raised",
+    "Ran 1 test in 0.092s",
+    "FAILED (failures=1)"
+   ]
+  },
+  {
+   "id": "broker_run_holds_attempt",
+   "finding": "B1",
+   "file": "broker.py",
+   "tests": [
+    "test_broker_start_checks_its_attempt_guard_and_job"
+   ],
+   "result": "killed",
+   "seconds": 16,
+   "tail": [
+    "FAIL: test_broker_start_checks_its_attempt_guard_and_job (tests.test_p3_survivors.SurvivorTests.test_broker_start_checks_its_attempt_guard_and_job) [this run does not hold the attempt]",
+    "AssertionError: 'this run does not hold the attempt' not found in 'Invalid: broker: the run guard is not open'",
+    "Ran 1 test in 15.317s",
+    "FAILED (failures=1)"
+   ]
+  },
+  {
+   "id": "broker_guard_open",
+   "finding": "B1",
+   "file": "broker.py",
+   "tests": [
+    "test_broker_start_checks_its_attempt_guard_and_job"
+   ],
+   "result": "killed",
+   "seconds": 16,
+   "tail": [
+    "FAIL: test_broker_start_checks_its_attempt_guard_and_job (tests.test_p3_survivors.SurvivorTests.test_broker_start_checks_its_attempt_guard_and_job) [the run guard is not open]",
+    "AssertionError: 'the run guard is not open' not found in \"Invalid: broker: not inside the run guard's job\"",
+    "Ran 1 test in 15.283s",
+    "FAILED (failures=1)"
+   ]
+  },
+  {
+   "id": "broker_in_guard_job",
+   "finding": "B1",
+   "file": "broker.py",
+   "tests": [
+    "test_broker_start_checks_its_attempt_guard_and_job"
+   ],
+   "result": "killed",
+   "seconds": 24,
+   "tail": [
+    "FAIL: test_broker_start_checks_its_attempt_guard_and_job (tests.test_p3_survivors.SurvivorTests.test_broker_start_checks_its_attempt_guard_and_job) [not inside the run guard's job]",
+    "AssertionError: \"not inside the run guard's job\" not found in ''",
+    "Ran 1 test in 23.859s",
+    "FAILED (failures=1)"
+   ]
+  },
+  {
+   "id": "view_not_a_copy",
+   "finding": "B2",
+   "file": "study_p2.py",
+   "tests": [
+    "test_view_rows_are_copies_not_the_store"
+   ],
+   "result": "killed",
+   "seconds": 1,
+   "tail": [
+    "FAIL: test_view_rows_are_copies_not_the_store (tests.test_p3_survivors.SurvivorTests.test_view_rows_are_copies_not_the_store)",
+    "AssertionError: True is not false",
+    "Ran 1 test in 0.167s",
+    "FAILED (failures=1)"
+   ]
+  },
+  {
+   "id": "prediction_not_copied",
+   "finding": "B3",
+   "file": "study_p2.py",
+   "tests": [
+    "test_emitted_prediction_is_not_the_decoders_array"
+   ],
+   "result": "killed",
+   "seconds": 1,
+   "tail": [
+    "FAIL: test_emitted_prediction_is_not_the_decoders_array (tests.test_p3_survivors.SurvivorTests.test_emitted_prediction_is_not_the_decoders_array)",
+    "AssertionError: False is not true",
+    "Ran 1 test in 0.183s",
+    "FAILED (failures=1)"
+   ]
+  },
+  {
+   "id": "entry_hash_after_import",
+   "finding": "P1-06",
+   "file": "study_p2.py",
+   "tests": [
+    "test_unfrozen_entry_module_is_never_imported"
+   ],
+   "result": "killed",
+   "seconds": 1,
+   "tail": [
+    "FAIL: test_unfrozen_entry_module_is_never_imported (tests.test_p3_survivors.SurvivorTests.test_unfrozen_entry_module_is_never_imported)",
+    "AssertionError: True is not false : the unfrozen module's code ran",
+    "Ran 1 test in 0.176s",
+    "FAILED (failures=1)"
+   ]
+  },
+  {
+   "id": "run_admission_scores",
+   "finding": "P1-02",
+   "file": "study_p2.py",
+   "tests": [
+    "test_run_admission_does_not_score"
+   ],
+   "result": "killed",
+   "seconds": 0,
+   "tail": [
+    "FAIL: test_run_admission_does_not_score (tests.test_p3_survivors.SurvivorTests.test_run_admission_does_not_score)",
+    "AssertionError: Tuples differ: (4, ['score']) != (4, [])",
+    "Ran 1 test in 0.029s",
+    "FAILED (failures=1)"
+   ]
+  }
+ ]
+}
