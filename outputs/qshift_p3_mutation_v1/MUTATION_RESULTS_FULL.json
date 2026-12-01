@@ -1,0 +1,42 @@
+{
+ "package": "outputs/qshift_p3_runner",
+ "python": "3.12.10",
+ "label": "Claude's own check, not independent",
+ "mode": "full test_runner",
+ "mutants": 2,
+ "killed": 0,
+ "survived": [
+  "worker_plan_digest",
+  "broker_manifest_plan"
+ ],
+ "results": [
+  {
+   "id": "worker_plan_digest",
+   "finding": "B1",
+   "file": "study_p2.py",
+   "tests": [
+    "test_runner"
+   ],
+   "result": "survived",
+   "seconds": 1875,
+   "tail": [
+    "Ran 25 tests in 1874.952s",
+    "OK"
+   ]
+  },
+  {
+   "id": "broker_manifest_plan",
+   "finding": "B1",
+   "file": "study_p2.py",
+   "tests": [
+    "test_runner"
+   ],
+   "result": "survived",
+   "seconds": 1875,
+   "tail": [
+    "Ran 25 tests in 1874.985s",
+    "OK"
+   ]
+  }
+ ]
+}
