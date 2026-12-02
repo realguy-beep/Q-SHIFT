@@ -87,3 +87,21 @@ Both are under the 48 h limit. Peak memory is to be measured in Stage 2.
   - an extra-prediction case in `test_replay_modes`.
 
   The full suite was not re-run after these test-only additions.
+
+## Stage 2 fidelity result (2026-12-02, owner-approved)
+
+- **Command:** `fidelity_fb3.py`, run with the local FB2 and DB6 dev archives. Each archive was bound to its committed record by SHA-256 before any sampling.
+- **Result:** **`all_pass: true`**, written to `FIDELITY_FB3.json` (write-once).
+
+| Episode | Arms compared | Checks | Time |
+|---|---|---|---|
+| FB2 dev RX_e1 | all 9 | coverage, blocks, seeds, keys, errors, archive bits, reconstruction, alarms, identifications: all pass | 3,273 s |
+| DB6 dev BB_e0 | W0F, AD3, STATIC, A_nominal, ORACLE | coverage, blocks, seeds, keys, errors, archive bits, reconstruction: all pass | 2,977 s |
+| DB6 dev U_e0 | same as BB_e0 | the same checks, plus uses an identification: all pass | 3,205 s |
+
+- **Traced inputs:** 68 repository files, recorded for the freeze.
+- **What the episodes exercised:** the real controller ran through the step process.
+- **Not exercised:** the guard, broker and ledger with the real study, which need the Stage 3 freeze.
+- **Not measured:** peak memory.
+- **Scope:** development fidelity only. It is not experimental evidence.
+
