@@ -120,3 +120,12 @@ A Claude reviewer started in a fresh context, without this conversation, reads t
   - DESIGN pools shared with ADAPT3.
 - **No population claim.** B2–B4 are caps on this sample.
 - **Not independently reviewed.** Neither the runner nor the analysis has an outside check.
+
+## Approval
+
+- **2026-12-02, owner: "Approve as recommended".**
+- This approves **Stage 1 only**, the build and tests, with no sampling. The three §5 choices are the recommended ones:
+  1. classes new relative to FB1 and FB2;
+  2. a second-pass review in a fresh context;
+  3. the step in its own process.
+- Stages 2 and 4 each still need the owner's separate approval.
