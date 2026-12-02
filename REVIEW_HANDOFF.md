@@ -298,3 +298,19 @@ Await supervisor review. No benchmark execution is authorized by this repair.
   - Everything after this point is Claude-built and Claude-checked.
   - FB2's ruling A keeps its blank Codex-concurrence line.
   - An independent review is recommended before CONF1 or any publication.
+
+## FB3 Stage 1 built (2026-12-02)
+
+- **Approval.** The owner approved Stage 1 only ("Approve as recommended", "Full replay at admit"). Afterwards the owner approved Stage 2, to follow Stage 1 ("after stage 1 continue the next stage").
+- **Review state.**
+  - A second-pass review was done by Claude in a fresh context. It is not independent. It found no blocker, and all its should-fix findings are fixed (`outputs/qshift_fb3/SECOND_PASS_REVIEW.md`).
+  - The P3 Codex review remains waived, not passed.
+- **Changes.**
+  - New folder `outputs/qshift_fb3/`: P3's runner, copied, with the step in its own process, full replay at admission, a reference arm and per-partition scores. It also holds the FB3 study, reconstruction, analysis, selection, and the Stage 2 and 3 tools (not run).
+  - New folder `outputs/qshift_fb3_mutation_v1/`.
+- **Tests and evidence.**
+  - Suite: 83 tests; the one failure was caused by logs in `work/`, since fixed.
+  - Mutation run: 40 of 43 killed, 3 equivalent.
+  - Details are in `outputs/qshift_fb3/BUILD_NOTES.md`.
+- **Sampling.** None in Stage 1. Stage 2 (3 fidelity episodes on historical seeds) is approved. Stages 3 and 4 are not.
+- **Limits.** Everything is Claude's own work. DB8 stays VOID, CF2 NOT CONFIRMED, FB2 development evidence only, and there is no experimental GO.

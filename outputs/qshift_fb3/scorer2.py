@@ -112,7 +112,8 @@ def check_episode(rec, raw, ledger, job, calls, cols=None):
 
 def score_episode(rec, raw, ledger, job, calls, cols=None):
     """check_episode, then the evaluation labels against the manifest and the ledger, and the recount.
-    -> {arm: errors}. Arithmetic on the supplied evidence: it shows that the files agree, not who wrote them."""
+    -> {"totals": {arm: errors}, "partitions": {evaluation key: {arm: errors}}} (FB3: per partition as well, for
+    per-block criteria). Arithmetic on the supplied evidence: it shows that the files agree, not who wrote them."""
     ledger = Path(ledger)
     m = check_episode(rec, raw, ledger, job, calls, cols)
     ev = rec["evidence"]
@@ -121,17 +122,19 @@ def score_episode(rec, raw, ledger, job, calls, cols=None):
     _need(hashlib.sha256(lraw).hexdigest() == ev["manifest"]["labels_sha256"], "the label file differs from the manifest")
     labels = _members(lraw)
     _need(set(labels) == {k for k, r in roles.items() if r == "evaluation"}, "evaluation label sets differ")
-    totals = {a: 0 for a in arms}
+    totals, parts = {a: 0 for a in arms}, {}
     for k, r in sorted(roles.items()):
         if r != "evaluation":
             continue
         info = calls[k]
         lab = _unpack(labels[k], info[1]["shape"])
         _need(_digest(lab) == info[1]["sha256"], f"{k}: evaluation labels differ from what the sampler returned")
+        parts[k] = {}
         for a in arms:
             p = _unpack(m[f"prediction/{k}/{a}"], [len(lab)])
-            totals[a] += int((p != lab).sum())
-    return totals
+            parts[k][a] = int((p != lab).sum())
+            totals[a] += parts[k][a]
+    return {"totals": totals, "partitions": parts}
 
 
 def score_run(run, ledger):

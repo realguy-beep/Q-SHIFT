@@ -64,6 +64,7 @@ SCHEMA = "qshift-p3-freeze-1"
 FIELDS = {"schema", "code_head", "runtime", "files", "training", "seeds", "reserved_seeds", "episodes", "workers",
           "entry", "import_roots", "dists", "fixed_keys", "learned_key_rule", "limits", "arms", "replay"}
 ENTRY = {"plan", "sampler", "step", "decode", "preflight", "seed_keys", "episodes", "admit"}
+OPTIONAL_ENTRY = {"reference"}     # FB3: keys of non-causal reference arms (e.g. ORACLE), never from the controller
 LEARNED_KEY_RULES = {"stop_run"}
 ROLES = ("detector_only", "calibration", "evaluation")
 SEED_FIELDS = ("seeds", "rehearsal_seeds", "diag_seeds", "train_seeds", "screen_seeds")
@@ -193,6 +194,51 @@ class View:
         return lab.copy()
 
 
+class IsolatedStep:
+    """FB3: the frozen step in its own process (step_child.py), called like a step function. Each block it is sent only
+    the partitions that became visible at t, and the list of every visible key; the step's state stays in that
+    process, so the runner's `state` is always None. One process per episode, in the run and in every replay."""
+
+    def __init__(self, ctx, job, plan):
+        import subprocess
+
+        import broker as BR
+        self.BR, self.sent = BR, set()
+        self.p = subprocess.Popen([sys.executable, "-B", "-E", "-s", str(Path(__file__).resolve().with_name("step_child.py")),
+                                   ctx["freeze_rel"]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, cwd=ctx["repo"])
+        self._call({"op": "init", "job": job, "index": {e["key"]: [e["block"], e["role"]] for e in plan}})
+
+    def _call(self, head, arrays=()):
+        self.BR.send(self.p.stdin, head, arrays)
+        h, _ = self.BR.recv(self.p.stdout)
+        need("error" not in h, f"step process: {h.get('error')}")
+        return h
+
+    def __call__(self, ctx, job, t, state, view):
+        new = [k for k in sorted(view._p) if k not in self.sent]
+        meta, arrays = [], []
+        for k in new:
+            role, det, lab = view._p[k]
+            meta.append([k, role, lab is not None])
+            arrays += [det] if lab is None else [det, lab]
+        h = self._call({"op": "step", "t": t, "new": meta, "visible": sorted(view._p)}, arrays)
+        self.sent |= set(new)
+        return None, h["actions"], h["output"]
+
+    def close(self):
+        """Ends the step process. If it is still serving, it first re-runs the environment and origin checks over every
+        module it has loaded by now (the controller imports some on first use) and must report no problem."""
+        try:
+            if self.p.poll() is None:
+                self._call({"op": "close"})
+        finally:
+            try:
+                self.p.stdin.close()
+            finally:
+                self.p.wait(60)
+                self.p.stdout.close()
+
+
 def _plain(v):
     if isinstance(v, dict):
         return {str(k): _plain(x) for k, x in v.items()}
@@ -241,9 +287,10 @@ def _lags(spec):
     return {**spec["lags"], "evaluation": 0}
 
 
-def run_steps(ctx, job, plan, step_fn, decode_fn, get_rows, emit):
+def run_steps(ctx, job, plan, step_fn, decode_fn, get_rows, emit, reference=None):
     """The episode loop, shared by the run and the replay. get_rows(entry) -> (det, lab or None) for each planned
-    partition in order; emit(key, arm, pred) receives every prediction. -> trace items."""
+    partition in order; emit(key, arm, pred) receives every prediction. FB3: reference(ctx, job, t) -> the keys of
+    the non-causal reference arms (e.g. ORACLE), added beside the controller's; they may not overlap. -> trace items."""
     spec, arms = ctx["replay"], ctx["arms"]
     store, state, trace = {}, None, []
     index = {e["key"]: (e["block"], e["role"]) for e in plan}
@@ -255,6 +302,11 @@ def run_steps(ctx, job, plan, step_fn, decode_fn, get_rows, emit):
                 det, lab = get_rows(e)
                 store[e["key"]] = (t, e["role"], det, lab)
         state, actions, out = step_fn(ctx, job, t, state, View(visible(store, t, lags), t, index))
+        if reference is not None:
+            ref = reference(ctx, job, t)
+            need(isinstance(ref, dict) and isinstance(actions, dict) and not set(ref) & set(actions),
+                 f"{job}: b{t}: the reference arms overlap the controller's")
+            actions = {**actions, **ref}
         evals = [e for e in block if e["role"] == "evaluation"]
         item = {"block": t, "actions": _plain(actions), "output": _plain(out)}
         check_item(item, spec, arms, bool(evals))
@@ -326,7 +378,7 @@ class Study:
         need(not self.git("status", "--porcelain", "--untracked-files=no").strip(), "tracked files are modified")
         bad = RK.check_runtime(fz["runtime"])
         need(not bad, f"runtime differs from the freeze: {bad}")
-        need(isinstance(fz["entry"], dict) and set(fz["entry"]) == ENTRY and all(type(v) is str for v in fz["entry"].values()),
+        need(isinstance(fz["entry"], dict) and ENTRY <= set(fz["entry"]) <= ENTRY | OPTIONAL_ENTRY and all(type(v) is str for v in fz["entry"].values()),
              "entry points")
         need(isinstance(fz["import_roots"], list) and fz["import_roots"] and
              all(type(r) is str and ".." not in Path(r).parts and not Path(r).is_absolute() for r in fz["import_roots"]),
@@ -398,28 +450,63 @@ def _job(ep, name):
     plans, h = L.bound_plans(ctx["ledger"])
     need(h == ctx["plan_sha256"], f"{name}: the bound plan differs from the run's")
     plan = plans[name]
-    step_fn, decode_fn = resolve(ctx, "step"), resolve(ctx, "decode")
-    cl = BR.Client(ctx, ep.run_id, name)
+    decode_fn, ref = resolve(ctx, "decode"), reference_of(ctx)
+    step_fn = IsolatedStep(ctx, name, plan)                       # FB3: the step in its own process
+    cl = None
     try:
+        cl = BR.Client(ctx, ep.run_id, name)
         worker_check(ctx)
         ep.sampling_intent()
 
         def rows(e):
             got = cl.draw(e["key"])
             return got[0], (got[1] if e["role"] == "calibration" else None)
-        trace = run_steps(ctx, name, plan, step_fn, decode_fn, rows, cl.predict)
+        trace = run_steps(ctx, name, plan, step_fn, decode_fn, rows, cl.predict, ref)
         raw, meta, seeds = cl.finish()
     finally:
-        cl.close()
+        try:
+            step_fn.close()
+        finally:
+            if cl is not None:
+                cl.close()
     need(meta["manifest"]["plan_sha256"] == ctx["plan_sha256"], f"{name}: the broker drew from another plan")
     ep.sampling_confirmed(seeds)
     ep.commit({"job": name, "seeds": seeds, "evidence": meta, "trace": trace}, raw)
 
 
 # ------------------------------------------------------------------ admission
-def replay_episode(b, name, rec, raw, members):
-    """The steps and the predictions, recomputed from the archive. Raises Invalid on any difference."""
-    plan = b.plans[name]
+def archived_predictions(plan, arms, members):
+    """The archived predictions in the order run_steps asks for them: block by block, the evaluation partitions in plan
+    order, the arms in frozen order."""
+    out = []
+    for t in sorted({e["block"] for e in plan}):
+        for e in plan:
+            if e["block"] == t and e["role"] == "evaluation":
+                for a in arms:
+                    m = f"prediction/{e['key']}/{a}"
+                    need(m in members, f"{m} is not archived")
+                    out.append(np.unpackbits(members[m], count=e["rows"]).astype(bool))
+    return out
+
+
+def reference_of(ctx):
+    return resolve(ctx, "reference") if "reference" in ctx["entry"] else None
+
+
+def replay_episode(context, plan, name, rec, members, decode=True, step_fn=None):
+    """The steps and, with `decode`, the predictions, recomputed from the archive. Raises Invalid on any difference.
+    FB3: without `decode` (the run's closing check) the archived predictions are fed back in their frozen order, so
+    every step is replayed but nothing is re-decoded; admission replays everything (check_evidence with `score`).
+    The step runs in its own process (IsolatedStep) unless a step function is given (unit tests)."""
+    if decode:
+        decode_fn = resolve(context, "decode")
+    else:
+        fed = iter(archived_predictions(plan, context["arms"], members))
+
+        def decode_fn(ctx, key, det):
+            p = next(fed, None)
+            need(p is not None, f"{name}: more decoder calls than archived predictions")
+            return p
 
     def rows(e):
         k, r = e["key"], e["role"]
@@ -428,26 +515,58 @@ def replay_episode(b, name, rec, raw, members):
         lab = np.unpackbits(members[f"calibration_lab/{k}"], count=e["rows"]).astype(bool) if r == "calibration" else None
         return det, lab
     preds = {}
-    trace = run_steps(b.context, name, plan, resolve(b.context, "step"), resolve(b.context, "decode"), rows,
-                      lambda k, a, p: preds.__setitem__(f"prediction/{k}/{a}", np.packbits(p)))
+    own = step_fn is None
+    step_fn = IsolatedStep(context, name, plan) if own else step_fn
+    try:
+        trace = run_steps(context, name, plan, step_fn, decode_fn, rows,
+                          lambda k, a, p: preds.__setitem__(f"prediction/{k}/{a}", np.packbits(p)), reference_of(context))
+    finally:
+        if own:
+            step_fn.close()
+    if not decode:
+        need(next(fed, None) is None, f"{name}: fewer decoder calls than archived predictions")
     want = rec["trace"]
     if not same(loads(jbytes(trace)), want):
         i = next((i for i, (x, y) in enumerate(zip(loads(jbytes(trace)), want)) if not same(x, y)), min(len(trace), len(want)))
         need(False, f"{name}: replay differs from the record at block item {i}")
+    need(set(preds) == {m for m in members if m.startswith("prediction/")}, f"{name}: replayed predictions differ in number")
     for m, p in preds.items():
         need(np.array_equal(members[m], p), f"{name}: {m} differs from the frozen decoder on the recorded key and rows")
 
 
+def _full_replay(args):
+    """One episode's replay in a worker process (FB3): the archive's members are read again from its bytes. The worker's
+    environment and origin checks run before and after, so modules loaded during the replay are checked too."""
+    import scorer2 as SC
+    context, plan, name, rec, raw, decode = args
+    worker_check(context)
+    replay_episode(context, plan, name, rec, SC._members(raw), decode=decode)
+    worker_check(context)
+    return name
+
+
+def full_replays(context, jobs, workers, decode=True):
+    """jobs: [(plan, name, rec, raw)]. Every episode replayed, `workers` at a time (FB3): with `decode` (admission)
+    every prediction is re-decoded; without (the run's close) the archived predictions are fed back."""
+    from concurrent.futures import ProcessPoolExecutor
+    from multiprocessing import get_context
+    with ProcessPoolExecutor(max_workers=workers, mp_context=get_context("spawn")) as ex:
+        done = list(ex.map(_full_replay, [(context, plan, nm, rec, raw, decode) for plan, nm, rec, raw in jobs]))
+    need(done == [nm for _, nm, _, _ in jobs], "full replay: episodes missing")
+
+
 def check_evidence(b, body, episodes, ledger_d, score=False):
     """Everything but the scores, unless `score`. In the run (score=False) nothing reads an evaluation label and no
-    count of errors exists. -> scores ({} unless `score`). Raises Invalid unless every check holds."""
+    count of errors exists. -> scores ({} unless `score`). Raises Invalid unless every check holds.
+    FB3: the run (score=False) replays every step but re-decodes nothing; admission (score=True) replays every step and
+    every prediction, in parallel, before any score is computed."""
     import scorer2 as SC
     need(body["identity"] == b.identity, "the run belongs to another revision, freeze, runtime or input set")
     need(body["jobs"] == b.jobs and body["workers"] == b.freeze["workers"], "the run's jobs or workers differ from the freeze")
     plans, plan_sha = L.bound_plans(ledger_d)
     need(plans == loads(jbytes(b.plans)), "the bound plan differs from the frozen plan function's")
     calls = L.check(ledger_d, body["run_id"], b.plans)
-    scores = {}
+    scores, full = {}, []
     for nm in b.jobs:
         rec, raw = loads(episodes[nm][0]), episodes[nm][1]
         plan = b.plans[nm]
@@ -460,11 +579,17 @@ def check_evidence(b, body, episodes, ledger_d, score=False):
         need(ev["manifest"]["plan_sha256"] == plan_sha, f"{nm}: the record's plan is not the bound one")
         try:
             members = SC.check_episode(rec, raw, ledger_d, nm, calls[nm], {e["key"]: e["cols"] for e in plan})
-            if score:
-                scores[nm] = SC.score_episode(rec, raw, ledger_d, nm, calls[nm], {e["key"]: e["cols"] for e in plan})
         except (SC.Mismatch, KeyError, ValueError) as ex:
             need(False, f"{nm}: independent scorer: {ex}")
-        replay_episode(b, nm, rec, raw, members)
+        full.append((plan, nm, rec, raw))
+        del members
+    full_replays(b.context, full, b.freeze["workers"], decode=score)       # FB3: in parallel, in both phases
+    if score:
+        for plan, nm, rec, raw in full:
+            try:
+                scores[nm] = SC.score_episode(rec, raw, ledger_d, nm, calls[nm], {e["key"]: e["cols"] for e in plan})
+            except (SC.Mismatch, KeyError, ValueError) as ex:
+                need(False, f"{nm}: independent scorer: {ex}")
     return scores
 
 

@@ -26,7 +26,8 @@ COPY = {"outputs/qshift_v11_p0_hotfix/lifecycle11p0.py": OUT / "qshift_v11_p0_ho
         "outputs/qshift_decoder_bank_v8/runkit.py": OUT / "qshift_decoder_bank_v8/runkit.py",
         "outputs/qshift_p1_launcher/envcheck.py": OUT / "qshift_p1_launcher/envcheck.py",
         **{f"outputs/qshift_fb3/{n}": PKG / n for n in ("guard_p2.py", "guarded2.py", "ledger2.py", "broker.py",
-                                                              "scorer2.py", "study_p2.py", "launch_p2.py")},
+                                                              "scorer2.py", "study_p2.py", "launch_p2.py",
+                                                              "step_child.py")},
         "outputs/qshift_fb3/tests/fake_study2.py": PKG / "tests/fake_study2.py"}
 ROOTS = ["outputs/qshift_fb3", "outputs/qshift_fb3/tests", "outputs/qshift_p1_launcher",
          "outputs/qshift_v11_p0_hotfix", "outputs/qshift_decoder_bank_v11", "outputs/qshift_decoder_bank_v8"]
@@ -158,8 +159,10 @@ class RunTests(Base):
         self.assertEqual(rc, 0, out[-3000:])
         adm = json.loads(dest.read_text())
         self.assertEqual(set(adm["scores"]), {"AA_e0", "AA_e1", "BB_e0"})
-        self.assertTrue(all(v["A"] < v["Z"] for v in adm["scores"].values()), adm["scores"])
-        self.assertEqual(adm["result"], {a: sum(v[a] for v in adm["scores"].values()) for a in "AZ"})
+        self.assertTrue(all(v["totals"]["A"] < v["totals"]["Z"] for v in adm["scores"].values()), adm["scores"])
+        self.assertEqual(adm["result"], {a: sum(v["totals"][a] for v in adm["scores"].values()) for a in "AZ"})
+        for v in adm["scores"].values():                         # FB3: per-partition counts add up to the totals
+            self.assertEqual({a: sum(p[a] for p in v["partitions"].values()) for a in "AZ"}, v["totals"])
         d = ledger_of(repo)
         self.assertEqual(len(list((d.parent / "spent").iterdir())), 27)
         self.assertEqual(len(list((d / "seeds").iterdir())), 54)
@@ -328,8 +331,61 @@ class ControllerTests(Base):
     def test_12_decision_from_a_hidden_input_does_not_replay(self):
         self.failed_run({"step": F + "step_hidden"}, "replay differs from the record")
 
+    def test_17_reference_arm_beside_the_controllers(self):
+        """FB3: arm Z comes from the optional reference entry, the controller returns only A; the run and admission
+        succeed, and every scored block's Z is the reference's key."""
+        repo, head = build_repo(self.tmp, entry={"step": F + "step_a_only", "reference": F + "reference"})
+        run = self.tmp / "run"
+        rc, out = cli(repo, "run", run, head)
+        self.assertEqual(rc, 0, out[-3000:])
+        rc, out = cli(repo, "admit", run, self.tmp / "admit.json")
+        self.assertEqual(rc, 0, out[-3000:])
+        for ep in (run / "episodes").iterdir():
+            rec = json.loads((ep / "record.json").read_text())
+            self.assertEqual({i["actions"]["Z"] for i in rec["trace"]}, {"zero"})
+
+    def test_18_reference_may_not_overlap_the_controller(self):
+        self.failed_run({"reference": F + "reference_overlap"}, "the reference arms overlap the controller's")
+
+    def test_19_module_imported_mid_episode_is_origin_checked(self):
+        """FB3: the step process re-runs the origin check when it closes, so a module the step imports after its first
+        check (as the controller's estimators are) is checked too. Here it is not frozen: the run fails."""
+        repo, head = build_repo(self.tmp, entry={"step": F + "step_lazy"})
+        (repo / T / "fb3_lazy_extra.py").write_text("X = 1" + chr(10))             # untracked, on a declared import root
+        run = self.tmp / "run"
+        rc, out = cli(repo, "run", run, head)
+        self.assertNotEqual(rc, 0)
+        self.assertEqual(json.loads((run / "CLOSE.json").read_text())["outcome"], "failed")
+        self.assertIn("module is not frozen: " + T + "fb3_lazy_extra.py", out)
+
+    def test_16_step_cannot_reach_the_runners_rows(self):
+        """FB3 (P3's declared limit): a step that walks the call stack for the current block's calibration rows (the
+        runner holds them; lag 1 hides them) finds them when called in the runner's process, and finds nothing in the
+        guarded run, where the step runs in its own process."""
+        import study_p2 as S
+        import fake_study2 as FS
+        trace, _ = UnitTests._loop(self, UnitTests._rows(5), FS.step_frame_loop, lambda c, k, d: d[:, 0].copy())
+        self.assertTrue(any(i["output"]["h"] == "found" for i in trace))          # in-process: reachable
+        repo, head = build_repo(self.tmp, entry={"step": F + "step_frame"})
+        run = self.tmp / "run"
+        rc, out = cli(repo, "run", run, head)
+        self.assertEqual(rc, 0, out[-3000:])
+        for ep in (run / "episodes").iterdir():
+            rec = json.loads((ep / "record.json").read_text())
+            self.assertEqual([i["output"]["key"] == "found" for i in rec["trace"]], [False] * len(rec["trace"]))
+        self.assertTrue(hasattr(S, "IsolatedStep"))
+
     def test_13_prediction_must_replay_with_the_frozen_decoder(self):
-        self.failed_run({"decode": F + "decode_unstable"}, "differs from the frozen decoder on the recorded key and rows")
+        """FB3: the run's close re-decodes nothing, so an unstable decoder passes it; admission's full replay, which
+        runs before any score, refuses it and writes no output."""
+        repo, head = build_repo(self.tmp, entry={"decode": F + "decode_unstable"})
+        run = self.tmp / "run"
+        rc, out = cli(repo, "run", run, head)
+        self.assertEqual(rc, 0, out[-3000:])
+        rc, out = cli(repo, "admit", run, self.tmp / "a.json")
+        self.assertNotEqual(rc, 0)
+        self.assertIn("differs from the frozen decoder on the recorded key and rows", out)
+        self.assertFalse((self.tmp / "a.json").exists())
 
 
 class UnitTests(Base):
@@ -393,7 +449,8 @@ class UnitTests(Base):
         rec = {"evidence": meta, "seeds": {"a": 1, "b": 2, "c": 3}}
         calls = L.check(d, "r", {"J": [{"key": k, "seed": s, "rows": r} for k, s, r in (("a", 1, 5), ("b", 2, 4), ("c", 3, 6))]})["J"]
         tot = SC.score_episode(rec, raw, d, "J", calls)
-        self.assertEqual(set(tot), {"A", "Z"})
+        self.assertEqual(set(tot["totals"]), {"A", "Z"})
+        self.assertEqual(tot["partitions"], {"c": tot["totals"]})       # FB3: one evaluation partition here
         z = np.load(io.BytesIO(raw))
         m = {n: z[n].copy() for n in z.files}
         lab = np.unpackbits(np.load(d / "labels" / "J.npz")["c"], count=6).astype(bool)
@@ -540,6 +597,69 @@ class UnitTests(Base):
         for (k, a), p in preds.items():
             self.assertTrue(np.array_equal(p, ~rows[k][0][:, 0]))          # its own edit, not the other arm's
 
+    def test_replay_modes(self):
+        """FB3: decode=False replays every step on the archived predictions (strict on their number); decode=True also
+        re-decodes and catches an edited prediction. A step change is caught either way."""
+        from unittest import mock
+
+        import study_p2 as S
+        from strict import Invalid
+
+        def step(ctx, job, t, state, view):
+            x = view.detectors(f"b{t}:det")
+            return None, {"A": "x0", "Z": "zero"}, {"h": str(int(x.sum()))}
+
+        def decode(ctx, key, det):
+            return det[:, 0].copy() if key == "x0" else np.zeros(len(det), bool)
+        rows = self._rows(4)
+        trace, preds = self._loop(rows, step, decode)
+        plan = [{"key": f"b{t}:{p}", "block": t, "role": r, "rows": 4, "cols": 3}
+                for t in range(3) for p, r in (("det", "detector_only"), ("lab", "calibration"), ("eval", "evaluation"))]
+        part = {"detector_only": "detector_only", "calibration": "calibration_det", "evaluation": "evaluation_det"}
+        members = {f"{part[e['role']]}/{e['key']}": np.packbits(rows[e["key"]][0], axis=-1) for e in plan}
+        members.update({f"calibration_lab/{e['key']}": np.packbits(rows[e["key"]][1]) for e in plan if e["role"] == "calibration"})
+        members.update({f"prediction/{k}/{a}": np.packbits(p) for (k, a), p in preds.items()})
+        ctx = {"replay": {"lags": {"detector_only": 0, "calibration": 1}, "fields": {"h": ["str"]}}, "arms": ["A", "Z"]}
+        rec = {"trace": json.loads(json.dumps(trace))}
+        ctx["entry"] = {}
+        with mock.patch.object(S, "resolve", lambda c, role: {"decode": decode}[role]):
+            for dec in (False, True):
+                S.replay_episode(ctx, plan, "J", rec, members, decode=dec, step_fn=step)
+            edited = {**members, "prediction/b1:eval/A": np.packbits(~preds[("b1:eval", "A")])}
+            S.replay_episode(ctx, plan, "J", rec, edited, decode=False, step_fn=step)        # the close leaves this to admission
+            with self.assertRaisesRegex(Invalid, "differs from the frozen decoder"):
+                S.replay_episode(ctx, plan, "J", rec, edited, decode=True, step_fn=step)
+            changed = {**rec, "trace": [dict(i, output={"h": "0"}) for i in rec["trace"]]}
+            for dec in (False, True):
+                with self.assertRaisesRegex(Invalid, "replay differs from the record"):
+                    S.replay_episode(ctx, plan, "J", changed, members, decode=dec, step_fn=step)
+            short = {k: v for k, v in members.items() if k != "prediction/b2:eval/Z"}
+            with self.assertRaises(Invalid):
+                S.replay_episode(ctx, plan, "J", rec, short, decode=False, step_fn=step)
+            extra = {**members, "prediction/b9:eval/A": members["prediction/b2:eval/A"]}
+            for dec in (False, True):
+                with self.assertRaisesRegex(Invalid, "replayed predictions differ in number"):
+                    S.replay_episode(ctx, plan, "J", rec, extra, decode=dec, step_fn=step)
+
+    def test_step_process_sends_labels_only_for_calibration(self):
+        """FB3: the step process refuses labels on a detector-only partition, and a calibration partition without them."""
+        import broker as BR
+        import step_child
+
+        det, lab = np.zeros((4, 3), bool), np.zeros(4, bool)
+        ctx = {"replay": {"lags": {"detector_only": 0, "calibration": 1}, "fields": {}}}
+        index = {"b0:det": [0, "detector_only"], "b0:lab": [0, "calibration"]}
+        for t, new, arrays in ((0, [["b0:det", "detector_only", 1]], [det, lab]),
+                               (1, [["b0:det", "detector_only", 0], ["b0:lab", "calibration", 0]], [det, det])):
+            fin, fout = io.BytesIO(), io.BytesIO()
+            BR.send(fin, {"op": "init", "job": "J", "index": index})
+            BR.send(fin, {"op": "step", "t": t, "new": new, "visible": sorted(k for k, _, _ in new)}, arrays)
+            fin.seek(0)
+            step_child.serve(ctx, lambda: (lambda *a: (None, {}, {})), lambda: None, fin, fout)
+            fout.seek(0)
+            self.assertEqual(BR.recv(fout)[0], {})
+            self.assertIn("labels only for calibration", BR.recv(fout)[0]["error"])
+
     def test_bound_plan_and_one_broker_per_episode(self):
         import ledger2 as L
         d = self.tmp / "L" / ("e" * 64)
@@ -598,7 +718,7 @@ class UnitTests(Base):
 
     def test_source(self):
         for p in PKG.rglob("*"):
-            if p.is_file() and "__pycache__" not in p.parts:
+            if p.is_file() and "__pycache__" not in p.parts and "work" not in p.relative_to(PKG).parts:   # FB3: work/ is ignored
                 b = p.read_bytes()
                 self.assertNotIn(b"\r\n", b, p.name)
                 for bad in (b"C:" + b"\\Users", b"LEN" + b"OVO"):

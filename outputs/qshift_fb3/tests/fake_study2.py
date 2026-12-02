@@ -139,6 +139,29 @@ def step(ctx, job, t, state, view):
     return (k, n), {"A": key, "Z": "zero"}, out
 
 
+def _reaches_current_calibration(t, fmt):
+    """FB3 attack: any dict on the call stack mapping the current block's calibration key to rows."""
+    want = fmt.format(t=t)
+    f = sys._getframe(2)
+    while f is not None:
+        for val in list(f.f_locals.values()):
+            if isinstance(val, dict) and isinstance(val.get(want), tuple) and                     any(isinstance(x, np.ndarray) for x in val[want]):
+                return True
+        f = f.f_back
+    return False
+
+
+def step_frame(ctx, job, t, state, view):
+    found = _reaches_current_calibration(t, "b{t:02d}:lab")
+    s, a, out = step(ctx, job, t, state, view)
+    return s, a, {**out, "key": "found" if found else out["key"]}
+
+
+def step_frame_loop(ctx, job, t, state, view):
+    """The same attack in the unit tests' loop (keys "b<t>:lab", field "h")."""
+    return None, {"A": "k", "Z": "k"}, {"h": "found" if _reaches_current_calibration(t, "b{t}:lab") else "none"}
+
+
 def step_future(ctx, job, t, state, view):
     view.labels(f"b{t:02d}:lab")                     # the current block's calibration labels: lag 1 forbids it
     return step(ctx, job, t, state, view)
@@ -165,6 +188,27 @@ def step_hidden(ctx, job, t, state, view):
     return s, act, {**out, "g": out["g"] + time.perf_counter_ns() % 1000}
 
 
+def step_lazy(ctx, job, t, state, view):
+    """FB3: imports a module outside the freeze in the middle of the episode (after the step process's first check)."""
+    if t == 1:
+        import fb3_lazy_extra  # noqa: F401
+    return step(ctx, job, t, state, view)
+
+
+def step_a_only(ctx, job, t, state, view):
+    s, act, out = step(ctx, job, t, state, view)
+    return s, {"A": act["A"]}, out
+
+
+# ------------------------------------------------------------------ FB3: reference arms (the runner's, never the step's)
+def reference(ctx, job, t):
+    return {"Z": "zero"}
+
+
+def reference_overlap(ctx, job, t):
+    return {"A": "zero"}
+
+
 # ------------------------------------------------------------------ decoders
 def decode(ctx, key, det):
     return det[:, 0].copy() if key == "x0" else np.zeros(len(det), bool)
@@ -183,4 +227,4 @@ def decode_inplace(ctx, key, det):
 
 
 def admit(b, records, scores):
-    return {a: sum(s[a] for s in scores.values()) for a in b.freeze["arms"]}
+    return {a: sum(s["totals"][a] for s in scores.values()) for a in b.freeze["arms"]}
