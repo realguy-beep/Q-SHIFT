@@ -284,3 +284,17 @@ Await supervisor review. No sampling, training, protected outcomes, merge, or au
 - Draft PR is intended to target `codex/ns4a-v2-final-readiness`; no merge is authorized.
 
 Await supervisor review. No benchmark execution is authorized by this repair.
+
+## P3 runner — owner waiver of Codex review; FB3 plan drafted (2026-12-02)
+
+- **Review state.** The Codex review of P3 was requested at `outputs/qshift_p3_review_request_v1/` (on `main` at `2a0b896`) and has not happened. The owner cannot get Codex review at present and chose not to wait ("dont wait for codex review i cant"). This is a **waiver, not a pass**: the request stays open, and a later independent answer will be recorded here and acted on.
+- **Reviewed commit.** P3 at `cd07d2dd4`. Claude's own mutation run is at `outputs/qshift_p3_mutation_v1/` (PR #22). It is not independent.
+- **Changes.** No code changed. New folder `outputs/qshift_fb3_plan_v1/`:
+  - `OWNER_REVIEW_WAIVER.md` records the decision and its limits;
+  - `FB3_BUILD_PLAN_DRAFT.md` is a draft for the owner's approval and is not built.
+- **Tests and evidence.** None run for this entry.
+- **Sampling.** Not authorized. The FB3 fidelity re-run and the 72-episode run each need the owner's separate approval.
+- **Limits.**
+  - Everything after this point is Claude-built and Claude-checked.
+  - FB2's ruling A keeps its blank Codex-concurrence line.
+  - An independent review is recommended before CONF1 or any publication.
