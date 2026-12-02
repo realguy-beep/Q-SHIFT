@@ -129,3 +129,7 @@ A Claude reviewer started in a fresh context, without this conversation, reads t
   2. a second-pass review in a fresh context;
   3. the step in its own process.
 - Stages 2 and 4 each still need the owner's separate approval.
+- **2026-12-02, owner: "Full replay at admit".** This settles a cost problem found before building. P3 replays and re-decodes every episode in sequence, both when the run closes and at admission, about 86 h per pass for FB3.
+  - FB3's runner keeps the full replay but runs it once, at admission, in parallel across episodes, before any score.
+  - The run's own closing check re-runs every decision step and checks hashes and the ledger, without re-decoding.
+  - Expected: about 13 h of run plus about 12 h of admission.
