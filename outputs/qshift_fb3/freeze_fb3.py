@@ -27,7 +27,7 @@ from pathlib import Path
 
 PKG = Path(__file__).resolve().parent
 REL = "outputs/qshift_fb3"
-FREEZE = f"{REL}/FB3_FREEZE.json"
+FREEZE = f"{REL}/FB3_FREEZE_A2.json"      # attempt 2; FB3_FREEZE.json (attempt 1) hit the memory limit
 RUNNER_ROOTS = [REL, "outputs/qshift_p1_launcher", "outputs/qshift_v11_p0_hotfix", "outputs/qshift_decoder_bank_v11",
                 "outputs/qshift_decoder_bank_v8"]
 RUNNER_MODULES = ["study_p2", "broker", "scorer2", "guard_p2", "guarded2", "ledger2", "launch_p2", "step_child",
@@ -36,11 +36,11 @@ STUDY_MODULES = ["fb3_study", "fb3_analyze", "fb3_reconstruct", "db_core", "db2_
                  "mm_contract", "ad2", "ad3", "brt", "re1", "db8_run", "outputs.qshift_correlated_decoder_v1_4.model_v14"]
 ROLES = ("plan", "sampler", "step", "decode", "preflight", "seed_keys", "episodes", "admit", "reference")
 TRAINING = "outputs/qshift_decoder_bank_v1/TRAINING.json"
-DATA = [f"{REL}/SELECTION_FB3.json", f"{REL}/FB3_SEEDS.json", f"{REL}/FB3_PARAMS.json", f"{REL}/FB3_IDENTITY.json"]
+DATA = [f"{REL}/SELECTION_FB3.json", f"{REL}/FB3_SEEDS_A2.json", f"{REL}/FB3_PARAMS_A2.json", f"{REL}/FB3_IDENTITY.json"]
 MB, GB = 1 << 20, 1 << 30
 # 12-15 h run at 6 workers (FB2: 12.5 h); the admission's full replay is about as long and runs under its own guard.
-LIMITS = {"seconds": 48 * 3600, "memory": 12 * GB, "disk": 20 * GB, "free": 10 * GB}
-WORKERS = 6
+LIMITS = {"seconds": 48 * 3600, "memory": 20 * GB, "disk": 20 * GB, "free": 10 * GB}
+WORKERS = 4      # attempt 2: the job limit counts committed memory, ~2.3-3.3 GiB per worker (numpy commits ~0.5 GiB per process)
 FIDELITY = f"{REL}/FIDELITY_FB3.json"
 SEAL_MARKERS = ("seal", "SEALED", "HIDDEN", "R" "6_")             # db8_run.SEAL_MARKERS
 PY = [sys.executable, "-B", "-E", "-s"]
@@ -123,7 +123,7 @@ def traced_inputs(repo):
 
 def spec(repo):
     roots, modules, opened = discover(repo)
-    book = json.loads((repo / f"{REL}/FB3_SEEDS.json").read_bytes())
+    book = json.loads((repo / f"{REL}/FB3_SEEDS_A2.json").read_bytes())
     reserved = sorted(book["screened"])
     files = sorted(set(modules) | set(opened) | set(DATA) | {TRAINING, FIDELITY} | set(reserved) |
                    ident_files(repo) | traced_inputs(repo))
@@ -133,7 +133,7 @@ def spec(repo):
     sys.path[:0] = [str(repo / r) for r in roots]
     import fb3_config as C
     import fb3_study as S
-    return files, dict(training=TRAINING, seeds=f"{REL}/FB3_SEEDS.json", reserved_seeds=reserved,
+    return files, dict(training=TRAINING, seeds=f"{REL}/FB3_SEEDS_A2.json", reserved_seeds=reserved,
                        episodes=S.episodes(), workers=WORKERS, entry={k: f"fb3_study:{k}" for k in ROLES},
                        import_roots=roots, fixed_keys=S.fixed_keys(), limits=LIMITS, arms=list(C.FB3_ARMS),
                        replay=S.REPLAY, imports=RUNNER_MODULES + STUDY_MODULES)
@@ -143,7 +143,7 @@ def main(argv):
     (head,) = argv
     repo = PKG.parents[1]
     if (repo / FREEZE).exists():
-        raise SystemExit("FB3_FREEZE.json exists")
+        raise SystemExit("FB3_FREEZE_A2.json exists")
     files, kw = spec(repo)
     import study_p2 as SP
     (repo / FREEZE).write_bytes(SP.make_freeze(repo, head, files, **kw))

@@ -29,7 +29,7 @@ import numpy as np
 
 import fb3_config as C  # noqa: I001  (FB2's configuration chain: DB8 .. DB1, AD2/AD3 on sys.path)
 
-PARAMS_FILE = "FB3_PARAMS.json"
+PARAMS_FILE = "FB3_PARAMS_A2.json"       # attempt 2 (FB3_PARAMS.json: attempt 1, stopped before any draw)
 PARTS = (("det", "detector_only"), ("lab", "calibration"), ("eval", "evaluation"))
 ROWS = {"det": C.DET_PER_BLOCK, "lab": C.LAB_PER_BLOCK, "eval": C.EVAL_PER_BLOCK}
 SRC_ARMS = ("W0F", "ID", "IDK3", "IDK2", "IDK", "AD3")

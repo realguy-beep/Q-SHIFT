@@ -24,10 +24,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 OUT = ROOT.parent
-NS = "qshift-fb3:dev"
+NS = "qshift-fb3:dev2"     # attempt 2: attempt 1 (qshift-fb3:dev) stopped at the memory limit before any draw
 SEED_FIELDS = ("seeds", "rehearsal_seeds", "diag_seeds", "train_seeds", "screen_seeds")    # study_p2.SEED_FIELDS
 EXTRA = ("qshift_decoder_bank_v9/DB8_SEEDS.json", "qshift_fb1/FB1_SEEDS.json", "qshift_fb2/FB2_SEEDS.json",
-         "qshift_bposd_target80_v1/DEV_SEEDS.json")     # committed after FB2; the only later inventory that lists values
+         "qshift_bposd_target80_v1/DEV_SEEDS.json",     # committed after FB2; the only later inventory that lists values
+         "qshift_fb3/FB3_SEEDS.json", "qshift_fb3/FB3_PARAMS.json")     # FB3 attempt 1 (launched, no draw)
+SEEDS_FILE, PARAMS_FILE = "FB3_SEEDS_A2.json", "FB3_PARAMS_A2.json"
 
 
 def screened():
@@ -69,7 +71,7 @@ def runner_screened(rec):
 
 
 def main():
-    for name in ("FB3_SEEDS.json", "FB3_PARAMS.json", "FB3_IDENTITY.json"):
+    for name in (SEEDS_FILE, PARAMS_FILE):
         if (ROOT / name).exists():
             raise SystemExit(f"{name} exists")
     import fb3_config as C
@@ -83,17 +85,19 @@ def main():
     if len(set(out.values())) != len(out):
         raise SystemExit("derived seeds repeat")
     import studykit as SK
-    SK.write_once_json(ROOT / "FB3_SEEDS.json", {"schema": "qshift-fb3-seeds-v1", "namespace": NS, "seeds": seeds,
+    SK.write_once_json(ROOT / SEEDS_FILE, {"schema": "qshift-fb3-seeds-v1", "namespace": NS, "seeds": seeds,
                                                  "screened": runner_screened(rec), "chain_screened": rec,
                                                  "union_screened": n})
     prm = {f"{s}_e{e}": C.episode_params(s, e, int(pseeds[f"fb3:params:{s}:e{e}"]))
            for s in C.SCHEDULES for e in range(C.EPISODES[s])}
-    SK.write_once_json(ROOT / "FB3_PARAMS.json", {"schema": "qshift-fb3-params-v1", "namespace": NS,
+    SK.write_once_json(ROOT / PARAMS_FILE, {"schema": "qshift-fb3-params-v1", "namespace": NS,
                                                   "seeds": pseeds, "params": prm})  # under "seeds" so a later screen counts them
     from importlib.metadata import version
-    SK.write_once_json(ROOT / "FB3_IDENTITY.json", {"schema": "qshift-fb3-identity-v1",
-                                                    "versions": {d: version(d) for d in ("stim", "pymatching", "ldpc", "numpy")},
-                                                    "keys": {k: S.key_identity(k) for k in S.fixed_keys()}})
+    ident = {"schema": "qshift-fb3-identity-v1",
+             "versions": {d: version(d) for d in ("stim", "pymatching", "ldpc", "numpy")},
+             "keys": {k: S.key_identity(k) for k in S.fixed_keys()}}
+    if json.loads((ROOT / "FB3_IDENTITY.json").read_bytes()) != ident:      # attempt 1's, reused unchanged
+        raise SystemExit("FB3_IDENTITY.json differs from the installed decoders")
     print(len(seeds), "block seeds,", len(pseeds), "parameter seeds; screened", n, "; identities", len(S.fixed_keys()))
 
 
