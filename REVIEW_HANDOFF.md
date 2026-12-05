@@ -314,3 +314,10 @@ Await supervisor review. No benchmark execution is authorized by this repair.
   - Details are in `outputs/qshift_fb3/BUILD_NOTES.md`.
 - **Sampling.** None in Stage 1. Stage 2 (3 fidelity episodes on historical seeds) is approved. Stages 3 and 4 are not.
 - **Limits.** Everything is Claude's own work. DB8 stays VOID, CF2 NOT CONFIRMED, FB2 development evidence only, and there is no experimental GO.
+
+## FB3 Stages 3–5 done: NO ADVANCE (2026-12-05)
+
+- **Run.** Attempt 1 hit the memory limit after 74 s and drew 0 episodes; it is preserved in `outputs/qshift_fb3/STAGE4_ATTEMPT1.md`. Attempt 2 (fresh `qshift-fb3:dev2` seeds, freeze `13e97bc`) ran 72/72 episodes. Admission did a full re-decoding replay and passed.
+- **Result.** IDK3 fails B1: U_IN gap share 96/340 = 0.28, against the required 0.50, with sign p = 3.1e-5. It passes B2, B3 and B4. Per F07 the line stops. FB2's ADVANCE is not replicated.
+- **Files.** `outputs/qshift_fb3/FB3_RESULTS.md` and `outputs/qshift_fb3/results/a2/`.
+- **Limits.** Development study, Claude's own work, not independently reviewed.

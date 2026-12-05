@@ -105,3 +105,10 @@ Both are under the 48 h limit. Peak memory is to be measured in Stage 2.
 - **Not measured:** peak memory.
 - **Scope:** development fidelity only. It is not experimental evidence.
 
+
+## Stages 4 and 5 (2026-12-03 to 12-05)
+
+- **Run:** attempt 2 (freeze `13e97bc`, 4 workers, 20 GiB) succeeded, with 72/72 episodes in 25.7 h and a peak of 17.0 GiB. Attempt 1 is in `STAGE4_ATTEMPT1.md`.
+- **Admission:** passed in about 20 h.
+- **Analysis:** twice byte-identical, and equal to the admitted result.
+- **Verdict:** NO ADVANCE (IDK3 fails B1, 0.28 < 0.50). See `FB3_RESULTS.md`.
