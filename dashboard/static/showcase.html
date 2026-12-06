@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <meta name="color-scheme" content="dark" />
   <title>Q-SHIFT · Decoder showcase</title>
-  <link rel="stylesheet" href="/static/showcase.css?v=3" />
+  <link rel="stylesheet" href="/static/showcase.css?v=4" />
 </head>
 <body>
   <main class="wrap">
@@ -76,7 +76,7 @@
         <div id="live" hidden>
           <p class="headline" id="live-headline"></p>
           <div class="bars" id="live-bars"></div>
-          <p class="note" id="live-note"></p>
+          <details class="more"><summary>Run details</summary><p class="note" id="live-note"></p></details>
         </div>
       </article>
 
@@ -87,12 +87,12 @@
         </div>
         <p class="headline" id="pub-headline"></p>
         <div class="bars" id="pub-bars"></div>
-        <table class="table" id="pub-table" aria-label="Published logical errors by burst strength"></table>
-        <p class="note" id="pub-note"></p>
+        <details class="more"><summary>Full table and source</summary><table class="table" id="pub-table" aria-label="Published logical errors by burst strength"></table>
+        <p class="note" id="pub-note"></p></details>
       </article>
     </section>
 
-    <section class="panel" aria-labelledby="tally-title">
+    <section class="panel" id="tally-section" aria-labelledby="tally-title" hidden>
       <div class="panel-head">
         <h2 id="tally-title">Every demo run today</h2>
         <span class="badge demo">DEMO</span>
@@ -101,8 +101,8 @@
       <table class="table" id="tally" hidden aria-label="Demo runs this session"></table>
     </section>
 
-    <section class="panel honest" aria-labelledby="honest-title">
-      <h2 id="honest-title">What this shows, and what it doesn't</h2>
+    <details class="panel honest">
+      <summary><h2 id="honest-title">What this shows, and what it doesn't</h2></summary>
       <div class="honest-grid">
         <div>
           <h3 class="yes">Shows</h3>
@@ -119,8 +119,8 @@
           <p>BP+OSD is also slower than PyMatching: milliseconds per shot instead of microseconds.</p>
         </div>
       </div>
-    </section>
+    </details>
   </main>
-  <script src="/static/showcase.js?v=3"></script>
+  <script src="/static/showcase.js?v=4"></script>
 </body>
 </html>

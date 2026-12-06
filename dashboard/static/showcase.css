@@ -76,3 +76,9 @@ h2{font-size:23px;margin:0;letter-spacing:-.02em}
 @media(max-width:900px){.hero{grid-template-columns:1fr}.honest-grid{grid-template-columns:1fr}}
 @media(max-width:700px){.bar-row{grid-template-columns:1fr}.wrap{padding:0 16px 30px}.score-big b{font-size:42px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+details.more{margin-top:14px}
+details summary{cursor:pointer;color:var(--muted);font-size:14px;list-style:none}
+details summary::-webkit-details-marker{display:none}
+details summary:before{content:"+ ";color:var(--bposd)}
+details[open]>summary:before{content:"− "}
+details.honest>summary h2{display:inline;font-size:20px;color:var(--text)}
