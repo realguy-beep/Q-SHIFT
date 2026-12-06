@@ -19,6 +19,8 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
+from interactive_demo.api import create_interactive_integration
+
 ROOT = Path(__file__).resolve().parent
 EVALUATION_SHOT_CHOICES = (1_000, 5_000, 10_000)
 SUPPORTED_BURST_PROBABILITIES = (0.0, 0.004, 0.008, 0.012, 0.016)
@@ -435,6 +437,16 @@ def run(req: RunRequest) -> dict[str, str]:
 @app.get("/api/run/{job_id}")
 def run_status(job_id: str) -> dict[str, Any]:
     return _snapshot(job_id)
+
+
+# The click-a-qubit board: one known simulated fault, decoded by PyMatching (same wiring as phase_e1_variant).
+_interactive_router, _interactive_engine, _interactive_serial_processor = (
+    create_interactive_integration(make_circuit, build_decoder)
+)
+app.include_router(_interactive_router)
+app.state.interactive_engine = _interactive_engine
+app.state.interactive_serial_processor = _interactive_serial_processor
+app.state.interactive_serial_bridge = None
 
 
 def _open_browser_when_ready() -> None:

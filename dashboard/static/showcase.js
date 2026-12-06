@@ -95,6 +95,7 @@ function renderLive(r) {
 function renderTally(tally) {
   const t = $("tally");
   $("tally-empty").hidden = tally.length > 0;
+  $("tally-section").hidden = tally.length === 0;
   t.hidden = tally.length === 0;
   t.replaceChildren();
   if (!tally.length) return;
