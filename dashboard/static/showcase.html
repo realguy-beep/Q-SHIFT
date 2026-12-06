@@ -5,20 +5,37 @@
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <meta name="color-scheme" content="dark" />
   <title>Q-SHIFT · Decoder showcase</title>
-  <link rel="stylesheet" href="/static/showcase.css?v=2" />
+  <link rel="stylesheet" href="/static/showcase.css?v=3" />
 </head>
 <body>
   <main class="wrap">
     <header class="top">
-      <div class="brand"><strong>Q-SHIFT</strong><span>Decoder showcase</span></div>
-      <a class="back" href="/">Research console</a>
+      <div class="brand"><strong>Q<span>-</span>SHIFT</strong><em>Decoder showcase</em></div>
+      <a class="back" href="/">Research console →</a>
     </header>
 
     <section class="hero">
-      <p class="kicker">Quantum error correction · distance-5 surface code · simulation</p>
-      <h1>When errors arrive in bursts, a correlation-aware decoder makes far fewer mistakes.</h1>
-      <p class="lede">Each run simulates a quantum memory hit by random noise plus occasional correlated bursts that flip
-        three qubits at once. The same shots are decoded three ways. Fewer logical errors is better.</p>
+      <div class="hero-text">
+        <p class="kicker">Distance-5 surface code · simulation</p>
+        <h1>Same noisy qubits. <span class="glow">Almost 3× fewer</span> logical errors.</h1>
+        <p class="lede">A quantum computer's checks raise alarms, and a decoder reads the alarms to pick the fix.
+          We simulated a quantum memory hit by random noise plus bursts that flip three qubits at once,
+          then decoded the same shots three ways.</p>
+      </div>
+      <aside class="score" aria-label="Frozen study headline">
+        <p class="score-label">Logical error rate under bursts</p>
+        <div class="score-row">
+          <span>Best standard decoder<br /><small>correlated PyMatching</small></span>
+          <b class="tuned">0.193%</b>
+        </div>
+        <div class="meter"><i class="tuned" style="width:100%"></i></div>
+        <div class="score-row">
+          <span>Our decoder<br /><small>hypergraph BP+OSD</small></span>
+          <b class="bposd">0.068%</b>
+        </div>
+        <div class="meter"><i class="bposd" style="width:35.2%"></i></div>
+        <p class="score-big"><b>−64.8%</b> <span>95% CI 61.2–68.4% · 600,048 frozen shots</span></p>
+      </aside>
     </section>
 
     <section class="panel controls" aria-label="Run a live demo">
@@ -42,7 +59,7 @@
           <option value="20000">20,000 (slower, steadier)</option>
         </select>
       </div>
-      <button class="run" id="run" type="button">Run live demo</button>
+      <button class="run" id="run" type="button">▶ Run it live</button>
       <div class="progress" id="progress" hidden>
         <div class="bar"><i id="progress-fill"></i></div>
         <span id="progress-text">Starting</span>
@@ -52,10 +69,10 @@
     <section class="grid">
       <article class="panel" aria-labelledby="live-title">
         <div class="panel-head">
-          <h2 id="live-title">Live demo result</h2>
+          <h2 id="live-title">Your live run</h2>
           <span class="badge demo">DEMO · fresh random seed</span>
         </div>
-        <p class="empty" id="live-empty">Press <b>Run live demo</b>. A 10,000-shot run takes about 20 seconds.</p>
+        <p class="empty" id="live-empty">Press <b>Run it live</b>. 10,000 shots take about 20 seconds.</p>
         <div id="live" hidden>
           <p class="headline" id="live-headline"></p>
           <div class="bars" id="live-bars"></div>
@@ -65,7 +82,7 @@
 
       <article class="panel" aria-labelledby="pub-title">
         <div class="panel-head">
-          <h2 id="pub-title">Published study result</h2>
+          <h2 id="pub-title">The frozen study</h2>
           <span class="badge frozen">FROZEN · pre-registered</span>
         </div>
         <p class="headline" id="pub-headline"></p>
@@ -77,7 +94,7 @@
 
     <section class="panel" aria-labelledby="tally-title">
       <div class="panel-head">
-        <h2 id="tally-title">All demo runs this session</h2>
+        <h2 id="tally-title">Every demo run today</h2>
         <span class="badge demo">DEMO</span>
       </div>
       <p class="empty" id="tally-empty">No demo runs yet.</p>
@@ -85,20 +102,25 @@
     </section>
 
     <section class="panel honest" aria-labelledby="honest-title">
-      <h2 id="honest-title">What this shows, and what it does not</h2>
-      <ul>
-        <li><b>Shows:</b> under synthetic correlated bursts, hypergraph BP+OSD made fewer logical errors than the
-          strongest PyMatching setup in every frozen distance-5 study (21% to 94% fewer). In the four settings shown
-          here it was also better with no bursts at all.</li>
-        <li><b>Live runs are demos.</b> They are small and use fresh random seeds, so single runs vary. The quoted
-          results are the frozen studies, with 200,016 shots per setting.</li>
-        <li><b>Does not show:</b> results on real quantum hardware; the bursts are a synthetic model. At distance 7
-          no tested correlation-aware decoder beat matching, and adaptive or neural decoders have not shown a reliable
-          gain over fixed PyMatching.</li>
-        <li><b>Cost:</b> BP+OSD is much slower than PyMatching (milliseconds per shot instead of microseconds).</li>
-      </ul>
+      <h2 id="honest-title">What this shows, and what it doesn't</h2>
+      <div class="honest-grid">
+        <div>
+          <h3 class="yes">Shows</h3>
+          <p>With synthetic correlated bursts, hypergraph BP+OSD made fewer logical errors than the strongest
+            PyMatching setup in every frozen distance-5 study, between 21% and 94% fewer. In the four settings
+            here it also won with no bursts at all.</p>
+          <p>Live runs are small and use fresh random seeds, so one run can disagree. The quoted numbers come from
+            the frozen studies, with 200,016 shots per setting.</p>
+        </div>
+        <div>
+          <h3 class="no">Doesn't show</h3>
+          <p>Anything on real quantum hardware: the bursts come from a model. At distance 7 no decoder we tested beat
+            matching, and our adaptive and neural decoders have not reliably beaten fixed PyMatching.</p>
+          <p>BP+OSD is also slower than PyMatching: milliseconds per shot instead of microseconds.</p>
+        </div>
+      </div>
     </section>
   </main>
-  <script src="/static/showcase.js?v=2"></script>
+  <script src="/static/showcase.js?v=3"></script>
 </body>
 </html>
