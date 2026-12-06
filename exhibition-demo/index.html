@@ -90,8 +90,9 @@ svg.lat{display:block;width:100%;max-width:440px;margin:12px auto 6px;touch-acti
 .meter-row{display:flex;justify-content:space-between;align-items:baseline;font-size:15px;color:var(--sub)}
 .meter-row b{font:700 26px var(--mono)}
 .meter{height:14px;background:var(--bg);border-radius:14px;overflow:hidden;margin-top:10px}
-.meter i{display:block;height:100%;border-radius:14px;transform-origin:left;transform:scaleX(0);transition:transform 1.2s cubic-bezier(.2,.7,.2,1)}
-.meter.in i{transform:scaleX(1)}
+.meter i{display:block;height:100%;border-radius:14px;transform-origin:left;animation:grow 1.4s cubic-bezier(.2,.7,.2,1) both}
+.meter:nth-child(2) i,.meters>div+div .meter i{animation-delay:.3s}
+@keyframes grow{from{transform:scaleX(0)}}
 .chips{display:grid;grid-template-columns:repeat(3,1fr);gap:22px;margin-top:22px}
 .chip{padding:22px 24px}
 .chip b{display:block;font:700 30px var(--mono);letter-spacing:-.03em}
@@ -129,7 +130,7 @@ svg.lat{display:block;width:100%;max-width:440px;margin:12px auto 6px;touch-acti
 footer{border-top:1px solid var(--line);margin-top:40px;padding:28px 0 40px;display:flex;justify-content:space-between;gap:16px;color:var(--muted);font-size:13px}
 footer a{color:var(--cyan)}
 @media(max-width:900px){.play,.results-grid,.live{grid-template-columns:1fr}.chips{grid-template-columns:1fr}.arms{grid-template-columns:1fr}nav{display:none}}
-@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
 </style>
 </head>
 <body>
@@ -170,19 +171,19 @@ footer a{color:var(--cyan)}
 
 <section id="results">
   <div class="eyebrow">FROZEN RESEARCH · NOT LIVE DEMO DATA</div>
-  <h2>Our decoder makes almost 3× fewer mistakes.</h2>
+  <h2>Our decoder makes 2.8× fewer mistakes.</h2>
   <p class="lede">Distance-5 surface code under burst noise, simulated. Settings were fixed before the run.</p>
   <div class="results-grid">
-    <div class="card big"><div class="num">−64.8%</div><p>logical errors vs correlated PyMatching, the strongest standard decoder we tested.</p></div>
+    <div class="card big"><div class="num">64.8%</div><p>fewer logical errors than correlated PyMatching, the strongest standard decoder we tested.</p></div>
     <div class="card meters" id="meters">
       <div><div class="meter-row"><span>Correlated PyMatching</span><b style="color:var(--violet)">0.193%</b></div><div class="meter"><i style="width:100%;background:var(--violet)"></i></div></div>
       <div><div class="meter-row"><span>Our decoder (BP+OSD)</span><b style="color:var(--cyan)">0.068%</b></div><div class="meter"><i style="width:35.2%;background:var(--cyan);box-shadow:0 0 16px var(--cyan)"></i></div></div>
     </div>
   </div>
   <div class="chips">
-    <div class="card chip"><b>−44.8%</b><span>when it had to learn a sealed burst it never saw</span></div>
+    <div class="card chip"><b>44.8% fewer</b><span>errors when it had to learn a sealed burst it never saw</span></div>
     <div class="card chip"><b>600,048</b><span>shots in the frozen test</span></div>
-    <div class="card chip"><b>61.2–68.4%</b><span>95% confidence interval</span></div>
+    <div class="card chip"><b>61.2 to 68.4%</b><span>95% confidence range for the 64.8%</span></div>
   </div>
   <details class="scope"><summary>Scope and limits</summary>
     <p>Simulation only: a distance-5 rotated surface code at p = 0.003 with synthetic three-qubit bursts. Our decoder is hypergraph BP+OSD. It still makes 46% fewer errors with no bursts, because it decodes the full error model. With a burst learned from calibration alarms it made 59.8% fewer errors on a known burst and 44.8% fewer on a sealed one. At distance 7 no decoder we tested beat matching.</p>
@@ -274,10 +275,8 @@ $('decodeBtn').onclick=async()=>{
 };
 $('resetBtn').onclick=async()=>{try{paint(await api('/api/interactive/reset',{}))}catch(e){}setStep(0);$('decodeBtn').disabled=true;msg('Pick a qubit to start.')};
 document.querySelectorAll('[data-pauli]').forEach(b=>b.onclick=()=>{pauli=b.dataset.pauli;document.querySelectorAll('[data-pauli]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)))});
-api('/api/interactive/state').then(s=>{drawBoard(s.layout);paint(s)}).catch(()=>msg('The simulator is not reachable. Start it with START_WINDOWS.bat.','bad'));
+api('/api/interactive/reset',{}).then(s=>{drawBoard(s.layout);paint(s)}).catch(()=>msg('The simulator is not reachable. Start it with START_WINDOWS.bat.','bad'));
 
-/* ---- results meters grow when scrolled into view ---- */
-new IntersectionObserver((es,o)=>es.forEach(e=>{if(e.isIntersecting){e.target.querySelectorAll('.meter').forEach((m,i)=>setTimeout(()=>m.classList.add('in'),i*250));o.disconnect()}}),{threshold:.4}).observe($('meters'));
 
 /* ---- live run ---- */
 const lattice=$('lattice');for(let i=0;i<40;i++){const el=document.createElement('span');el.className='node';lattice.appendChild(el)}
