@@ -74,6 +74,24 @@ class DemoTests(unittest.TestCase):
         self.assertEqual(set(a["arms"]), set(S.ARMS))
         self.assertTrue(all(0 <= v["errors"] <= 300 for v in a["arms"].values()))
 
+    def test_broken_worker_pool_falls_back_and_resets(self):
+        """A crashed BP+OSD worker must not break every later run: decode in-process and drop the pool."""
+        from concurrent.futures.process import BrokenProcessPool
+        from unittest import mock
+        import numpy as np
+
+        class Broken:
+            def map(self, *a):
+                raise BrokenProcessPool("worker died")
+
+        det = np.zeros((2000, 4), dtype=np.uint8)
+        fake = (None, {"bposd": lambda d: np.ones(len(d), dtype=np.uint8)})
+        with mock.patch.object(S, "_POOL", Broken()), mock.patch.object(S, "decoders", return_value=fake), \
+                mock.patch("os.cpu_count", return_value=4):
+            out = S._bposd_parallel("main", 0.02, det)
+            self.assertIsNone(S._POOL)
+        self.assertEqual(out.tolist(), [1] * 2000)
+
 
 class ApiTests(unittest.TestCase):
     def test_routes(self):

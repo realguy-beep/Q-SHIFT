@@ -145,6 +145,7 @@ def _bposd_parallel(preset, q, det):
     global _POOL
     import os
     from concurrent.futures import ProcessPoolExecutor
+    from concurrent.futures.process import BrokenProcessPool
     workers = max(1, min(8, (os.cpu_count() or 2) - 1))
     if workers == 1 or len(det) < 1000:
         return decoders(preset, q)[1]["bposd"](det)
@@ -152,7 +153,13 @@ def _bposd_parallel(preset, q, det):
         if _POOL is None:
             _POOL = ProcessPoolExecutor(max_workers=workers)
     parts = np.array_split(det, workers)
-    return np.concatenate(list(_POOL.map(_bp_chunk, [preset] * workers, [q] * workers, parts)))
+    try:
+        return np.concatenate(list(_POOL.map(_bp_chunk, [preset] * workers, [q] * workers, parts)))
+    except BrokenProcessPool:
+        # A crashed worker breaks the pool for good; drop it so the next run starts a fresh one, decode this run here.
+        with _POOL_LOCK:
+            _POOL = None
+        return decoders(preset, q)[1]["bposd"](det)
 
 
 def validate(preset, q, shots):

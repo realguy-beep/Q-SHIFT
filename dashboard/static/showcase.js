@@ -49,7 +49,7 @@ function renderPublished() {
   $("pub-headline").replaceChildren(
     "Under bursts, BP+OSD made ",
     el("b", "", `${(100 * pub.reduction_vs_tuned).toFixed(1)}% fewer`),
-    ` logical errors than tuned PyMatching (95% CI ${(100 * pub.reduction_ci[0]).toFixed(1)}–${(100 * pub.reduction_ci[1]).toFixed(1)}%).`
+    ` logical errors than tuned PyMatching (95% CI ${(100 * pub.reduction_ci[0]).toFixed(1)} to ${(100 * pub.reduction_ci[1]).toFixed(1)}%).`
   );
   drawBars($("pub-bars"), row.arms, INFO.arms);
   const t = $("pub-table");
@@ -121,8 +121,30 @@ function setRunning(on, text, frac) {
   }
 }
 
+let pollFailures = 0;
+let pollBusy = false;
+
 async function poll() {
-  const s = await (await fetch("/api/showcase/status")).json();
+  if (pollBusy) return; // a slow reply must not stack up overlapping polls
+  pollBusy = true;
+  let s;
+  try {
+    const res = await fetch("/api/showcase/status", { cache: "no-store" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    s = await res.json();
+    pollFailures = 0;
+  } catch (e) {
+    pollFailures += 1;
+    if (pollFailures >= 10) {
+      clearInterval(polling);
+      polling = null;
+      setRunning(false);
+      alert("Lost contact with the local server. Check its window, then reload this page.");
+    }
+    return;
+  } finally {
+    pollBusy = false;
+  }
   renderTally(s.tally);
   const job = s.job;
   if (!job) return;
@@ -139,20 +161,32 @@ async function poll() {
 
 async function run() {
   const body = { preset: $("preset").value, q: Number($("q").value), shots: Number($("shots").value) };
-  const res = await fetch("/api/showcase/run", {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
-  });
+  let res;
+  try {
+    res = await fetch("/api/showcase/run", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    });
+  } catch (e) {
+    alert("The local server is not reachable. Start it, then reload this page.");
+    return;
+  }
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
     alert(err.detail || "The demo run could not start.");
     return;
   }
   setRunning(true, "Starting…", 0.02);
+  pollFailures = 0;
   if (!polling) polling = setInterval(poll, 700);
 }
 
 async function init() {
-  INFO = await (await fetch("/api/showcase")).json();
+  try {
+    INFO = await (await fetch("/api/showcase", { cache: "no-store" })).json();
+  } catch (e) {
+    $("live-empty").textContent = "The local server is not reachable. Start it, then reload this page.";
+    return;
+  }
   for (const [k, v] of Object.entries(INFO.presets)) {
     const o = el("option", "", v.label);
     o.value = k;
