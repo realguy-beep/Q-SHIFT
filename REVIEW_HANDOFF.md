@@ -284,3 +284,40 @@ Await supervisor review. No sampling, training, protected outcomes, merge, or au
 - Draft PR is intended to target `codex/ns4a-v2-final-readiness`; no merge is authorized.
 
 Await supervisor review. No benchmark execution is authorized by this repair.
+
+## P3 runner — owner waiver of Codex review; FB3 plan drafted (2026-12-02)
+
+- **Review state.** The Codex review of P3 was requested at `outputs/qshift_p3_review_request_v1/` (on `main` at `2a0b896`) and has not happened. The owner cannot get Codex review at present and chose not to wait ("dont wait for codex review i cant"). This is a **waiver, not a pass**: the request stays open, and a later independent answer will be recorded here and acted on.
+- **Reviewed commit.** P3 at `cd07d2dd4`. Claude's own mutation run is at `outputs/qshift_p3_mutation_v1/` (PR #22). It is not independent.
+- **Changes.** No code changed. New folder `outputs/qshift_fb3_plan_v1/`:
+  - `OWNER_REVIEW_WAIVER.md` records the decision and its limits;
+  - `FB3_BUILD_PLAN_DRAFT.md` is a draft for the owner's approval and is not built.
+- **Tests and evidence.** None run for this entry.
+- **Sampling.** Not authorized. The FB3 fidelity re-run and the 72-episode run each need the owner's separate approval.
+- **Limits.**
+  - Everything after this point is Claude-built and Claude-checked.
+  - FB2's ruling A keeps its blank Codex-concurrence line.
+  - An independent review is recommended before CONF1 or any publication.
+
+## FB3 Stage 1 built (2026-12-02)
+
+- **Approval.** The owner approved Stage 1 only ("Approve as recommended", "Full replay at admit"). Afterwards the owner approved Stage 2, to follow Stage 1 ("after stage 1 continue the next stage").
+- **Review state.**
+  - A second-pass review was done by Claude in a fresh context. It is not independent. It found no blocker, and all its should-fix findings are fixed (`outputs/qshift_fb3/SECOND_PASS_REVIEW.md`).
+  - The P3 Codex review remains waived, not passed.
+- **Changes.**
+  - New folder `outputs/qshift_fb3/`: P3's runner, copied, with the step in its own process, full replay at admission, a reference arm and per-partition scores. It also holds the FB3 study, reconstruction, analysis, selection, and the Stage 2 and 3 tools (not run).
+  - New folder `outputs/qshift_fb3_mutation_v1/`.
+- **Tests and evidence.**
+  - Suite: 83 tests; the one failure was caused by logs in `work/`, since fixed.
+  - Mutation run: 40 of 43 killed, 3 equivalent.
+  - Details are in `outputs/qshift_fb3/BUILD_NOTES.md`.
+- **Sampling.** None in Stage 1. Stage 2 (3 fidelity episodes on historical seeds) is approved. Stages 3 and 4 are not.
+- **Limits.** Everything is Claude's own work. DB8 stays VOID, CF2 NOT CONFIRMED, FB2 development evidence only, and there is no experimental GO.
+
+## FB3 Stages 3–5 done: NO ADVANCE (2026-12-05)
+
+- **Run.** Attempt 1 hit the memory limit after 74 s and drew 0 episodes; it is preserved in `outputs/qshift_fb3/STAGE4_ATTEMPT1.md`. Attempt 2 (fresh `qshift-fb3:dev2` seeds, freeze `13e97bc`) ran 72/72 episodes. Admission did a full re-decoding replay and passed.
+- **Result.** IDK3 fails B1: U_IN gap share 96/340 = 0.28, against the required 0.50, with sign p = 3.1e-5. It passes B2, B3 and B4. Per F07 the line stops. FB2's ADVANCE is not replicated.
+- **Files.** `outputs/qshift_fb3/FB3_RESULTS.md` and `outputs/qshift_fb3/results/a2/`.
+- **Limits.** Development study, Claude's own work, not independently reviewed.
