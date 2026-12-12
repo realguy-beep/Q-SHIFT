@@ -74,7 +74,12 @@ function renderLive(r) {
   const tk = r.arms.tuned.errors;
   const bk = r.arms.bposd.errors;
   const head = $("live-headline");
-  if (tk > 0 && bk < tk) {
+  if (tk < 10) {
+    // A percentage from a handful of errors is noise; say so instead of printing it.
+    head.textContent =
+      `On these ${fmtInt(r.shots)} shots: BP+OSD ${fmtInt(bk)} error${bk === 1 ? "" : "s"}, tuned PyMatching ${fmtInt(tk)}. ` +
+      "Too few errors to compare fairly; run 10,000 or 20,000 shots.";
+  } else if (bk < tk) {
     head.replaceChildren(
       `On these ${fmtInt(r.shots)} shots, BP+OSD made `,
       el("b", "", `${(100 * (1 - bk / tk)).toFixed(0)}% fewer`),
@@ -105,7 +110,9 @@ function renderTally(tally) {
   t.append(head);
   for (const x of tally) {
     const tr = el("tr");
-    const red = x.errors.tuned > 0 ? `${(100 * (1 - x.errors.bposd / x.errors.tuned)).toFixed(0)}% fewer` : "n/a";
+    const tk = x.errors.tuned, bk = x.errors.bposd;
+    const red = tk < 10 ? "too few errors"
+      : bk <= tk ? `${(100 * (1 - bk / tk)).toFixed(0)}% fewer` : `${(100 * (bk / tk - 1)).toFixed(0)}% more`;
     tr.append(el("td", "", INFO.presets[x.preset].label), el("td", "", Q_LABEL[x.q]), el("td", "", String(x.runs)),
       el("td", "", fmtInt(x.shots)), ...ARMS.map((a) => el("td", "", fmtInt(x.errors[a]))), el("td", "", red));
     t.append(tr);
