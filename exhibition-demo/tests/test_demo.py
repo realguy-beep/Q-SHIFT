@@ -60,7 +60,7 @@ def test_health_and_served_page():
         assert health.json()["pymatching"] == "2.4.0"
         page = client.get("/")
         assert page.status_code == 200
-        assert "LIVE SIMULATION" in page.text or "LIVE SIMULATOR" in page.text
+        assert "Race the decoders yourself." in page.text
         assert "FROZEN RESEARCH" in page.text
 
 
@@ -195,11 +195,32 @@ def test_generated_and_completed_counts_stay_distinct_on_decode_failure(monkeypa
         assert failed["completed_shots"] == 0
 
 
-def test_frontend_progress_and_offline_assets_are_explicit():
+def test_frontend_live_run_is_the_d5_decoder_race_and_offline():
     html = (server.ROOT / "index.html").read_text(encoding="utf-8")
-    assert "j.completed_shots" in html
-    assert "j.generated_shots" in html
-    assert "sessionStorage" in html
-    assert "hasLiveSample=true" in html
-    assert "enable_correlations" not in html
+    assert "/api/race" in html and "/api/run" not in html      # the old d=3 fixed/adaptive run is no longer shown
+    assert "21.9" not in html
+    assert "64.8%" in html and "400,032" in html
     assert 'src="http://' not in html and 'src="https://' not in html
+
+
+def test_race_rejects_bad_inputs():
+    with TestClient(server.app) as client:
+        assert client.post("/api/race", json={"q": 0.03, "shots": 2_000}).status_code == 422
+        assert client.post("/api/race", json={"q": 0.02, "shots": 50}).status_code == 422
+
+
+def test_race_runs_all_three_decoders_on_the_same_shots():
+    with TestClient(server.app) as client:
+        info = client.get("/api/race").json()
+        assert info["published"]["reduction_vs_tuned"] == 0.648
+        assert client.post("/api/race", json={"q": 0.02, "shots": 200}).status_code == 202
+        deadline = time.monotonic() + 300
+        while True:
+            job = client.get("/api/race/status").json()["job"]
+            if job["state"] != "running" or time.monotonic() > deadline:
+                break
+            time.sleep(0.5)
+        assert job["state"] == "done", job
+        result = job["result"]
+        assert result["shots"] == 200 and result["kind"] == "demo"
+        assert set(result["arms"]) == {"standard", "tuned", "bposd"}

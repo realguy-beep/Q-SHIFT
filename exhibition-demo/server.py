@@ -4,6 +4,7 @@ from __future__ import annotations
 import logging
 import re
 import secrets
+import sys
 import threading
 import time
 import webbrowser
@@ -375,7 +376,7 @@ def _engine_status() -> dict[str, str]:
 
 @app.get("/")
 def index() -> FileResponse:
-    return FileResponse(ROOT / "index.html")
+    return FileResponse(ROOT / "index.html", headers={"Cache-Control": "no-cache"})  # never show a stale page
 
 
 @app.get("/api/health")
@@ -437,6 +438,54 @@ def run(req: RunRequest) -> dict[str, str]:
 @app.get("/api/run/{job_id}")
 def run_status(job_id: str) -> dict[str, Any]:
     return _snapshot(job_id)
+
+
+# ---- Live decoder race (the website's "Live run"): the d=5 BP+OSD vs matching comparison behind the headline.
+# It reuses the decoder showcase engine (dashboard/showcase.py) unchanged, main-study settings only. DEMO runs.
+_REPO = ROOT.parent
+if str(_REPO) not in sys.path:
+    sys.path.insert(0, str(_REPO))
+_race_runner = None
+
+
+def _race():
+    global _race_runner
+    from dashboard import showcase  # imported on first use: needs ldpc, which the rest of this page does not
+
+    if _race_runner is None:
+        _race_runner = showcase.DemoRunner()
+    return showcase, _race_runner
+
+
+class RaceRequest(BaseModel):
+    q: float
+    shots: int
+
+
+@app.get("/api/race")
+def race_info() -> dict[str, Any]:
+    try:
+        showcase, runner = _race()
+    except Exception as exc:
+        logger.exception("decoder race unavailable")
+        raise HTTPException(status_code=503, detail=f"BP+OSD demo unavailable: {exc}") from exc
+    return {"arms": showcase.ARM_LABELS, "published": showcase.published("main"), **runner.snapshot()}
+
+
+@app.post("/api/race", status_code=202)
+def race_run(req: RaceRequest) -> dict[str, Any]:
+    showcase, runner = _race()
+    try:
+        return runner.start("main", req.q, req.shots)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
+
+
+@app.get("/api/race/status")
+def race_status() -> dict[str, Any]:
+    return _race()[1].snapshot()
 
 
 # The click-a-qubit board: one known simulated fault, decoded by PyMatching (same wiring as phase_e1_variant).

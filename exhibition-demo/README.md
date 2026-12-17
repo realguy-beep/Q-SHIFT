@@ -8,7 +8,7 @@ The page opens in **Mode A** and does not sample a shot on startup. Choose among
 
 - **Mode A — Explain QEC:** load a deterministic, single-mechanism fixture from a decomposed approximate detector error model (DEM). PyMatching decodes that fixed syndrome. It is labeled as a DEM fixture, not a sampled history. The 3×3 data-qubit picture is a teaching schematic and is not a coordinate map for Stim.
 - **Mode B — Stage 5 result:** explain the frozen aggregate comparison and its scope. It is a report, not a new run; it explicitly says the 21.86% relative reduction was versus nominal burst-blind p=0 matching and not a strong static burst-aware baseline.
-- **Mode C — Changing noise:** run a small local Stim/PyMatching demonstration. The fixed, detector-profile adaptive, and privileged true-p reference arms decode the same evaluation detector rows. The privileged arm receives the simulated true burst probability and is oracle-only. This demo uses a simplified estimator and is not Stage 5 replication.
+- **Live run (current page):** race three decoders on the same fresh distance-5 shots with three-qubit bursts: standard PyMatching, tuned correlated PyMatching, and hypergraph BP+OSD. It reuses the decoder showcase engine (`dashboard/showcase.py`) with the frozen main-study settings (p = 0.003). Runs are demos with fresh random seeds, not evidence; the number to quote is the frozen 64.8% (95% CI 61.2 to 68.4%). The older Mode C fixed/adaptive run below is kept in the server API (`/api/run`) but no longer shown on the page.
 
 The mode selector also has simulated Next/Mode/Reset button controls and a nine-position LED preview. A COM port preference can be saved locally; there is no active serial connection yet. See [`HARDWARE_INTERFACE.md`](HARDWARE_INTERFACE.md) for the draft JSON Lines message, logical LED indices, and button behavior. No GPIO or power wiring is assumed.
 
@@ -42,7 +42,7 @@ deterministic check, run only:
 .\.venv\Scripts\python.exe -m pytest -q tests/test_deterministic_exhibition.py
 ```
 
-## What a Mode C live run does
+## What the older Mode C run does (API only, not on the page)
 
 - Supports 1,000, 5,000, or 10,000 **evaluation** shots and five listed burst probabilities (0, 0.4%, 0.8%, 1.2%, 1.6%).
 - Builds a distance-3, five-round rotated Z-memory Stim circuit with 40 detectors and one logical observable.

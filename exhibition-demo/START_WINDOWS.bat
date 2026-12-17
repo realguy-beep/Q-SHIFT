@@ -20,7 +20,7 @@ if not exist ".venv\Scripts\python.exe" (
 )
 
 set "PY=%CD%\.venv\Scripts\python.exe"
-"%PY%" -c "import fastapi,uvicorn,numpy,stim,pymatching" >nul 2>&1
+"%PY%" -c "import fastapi,uvicorn,numpy,stim,pymatching,ldpc,scipy" >nul 2>&1
 if errorlevel 1 (
   echo Installing the pinned simulation dependencies. Internet is needed only for this first setup.
   "%PY%" -m pip install --disable-pip-version-check -r requirements.txt

@@ -1,22 +1,23 @@
 # One-minute judge explanation
 
-“Q-SHIFT is a software demonstration of quantum error correction. A surface
-code measures checks around data qubits. The changed checks are called
-detectors; they give clues about faults without directly reading the encoded
-logical information. A decoder uses that detector pattern to predict a logical
-correction.
+"Q-SHIFT is about decoding quantum errors. A surface code spreads one bit over
+many qubits. Checks around the qubits raise alarms when something goes wrong,
+without reading the stored bit, and a decoder reads the alarms to pick the fix.
 
-“In the changing-noise mode, this laptop samples a small simulated circuit with
-Stim and compares PyMatching decoders on the same detector observations. One
-uses a fixed nominal noise model. One estimates the burst setting from
-detectors. A third, privileged reference is told the simulated true setting,
-so it is an oracle and not a practical decoder.
+"Real chips also suffer bursts, where one event flips several qubits at once.
+Standard matching decoders explain alarms in pairs, so bursts fool them. We
+tested a decoder called BP+OSD that reads the full error model instead.
 
-“The separate Stage 5 research study reported a 21.86% relative LER reduction
-against nominal zero-burst matching in its tested simulated conditions. It did
-not establish that adaptive decoding beats a strong static burst-aware decoder
-or works better on quantum hardware. Small live demo runs can tie or reverse
-the aggregate result.”
+"On a simulated distance-5 code with bursts, in a frozen, pre-registered study
+of 600,048 fresh shots, BP+OSD made 64.8% fewer logical errors than the
+strongest standard decoder we could build, tuned correlated PyMatching (95%
+confidence interval 61.2 to 68.4%). It won every frozen distance-5 test, by 21%
+to 94%.
 
-The mode A lattice drawing is a teaching schematic. Its fixed DEM fixture is
-deterministic and is not a sampled research shot.
+"The live run on this laptop races all three decoders on the same fresh shots.
+Small runs wobble, so the frozen study is the number to quote. Limits: this is
+simulation only, there was no gain yet at distance 7, and our 95% target was
+reached at 94.0%, so not met."
+
+The click-a-qubit board is a deterministic distance-3 teaching model, decoded
+by PyMatching; it is not a sampled research shot.
